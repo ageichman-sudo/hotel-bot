@@ -1,33 +1,38 @@
-from aiogram import Router, types
+from aiogram import Router, F
 from aiogram.filters import Command
 from datetime import date, datetime
+from aiogram.types import Message
 
 from bot.api.litepms import get_cashbox_transactions, add_cashbox_transaction
-from bot.utils.permissions import can_access_command  # ← НОВОЕ: проверка прав
+from bot.utils.permissions import can_access_command
+from bot.config import DOPY_INCOME_ID
 
 router = Router()
 
-# --- /dop ---
-@router.message(Command("dop"))
-async def cmd_dop(message: types.Message):
-    user_id = message.from_user.id
-
-    # Проверка прав
-    if not can_access_command(user_id, "/dop"):
+# --- /sales ---
+@router.message(Command("sales"))
+async def cmd_sales(message: Message):
+    """Показывает продажи по статье дохода 9534 за указанную дату."""
+    
+    # Проверка прав через can_access_command
+    if not can_access_command(message.from_user.id, "/sales"):
         await message.answer("❌ У вас нет прав для выполнения этой команды.")
+        logger.warning(f"Пользователь {message.from_user.id} попытался выполнить /sales без прав.")
         return
 
     args = message.text.split(maxsplit=1)
     if len(args) < 2:
+        # Если дата не указана — используем сегодня
         target_date = date.today()
     else:
         date_str = args[1].strip()
         try:
+            # Поддерживаем формат: ГГГГ.ММ.ДД
             target_date = datetime.strptime(date_str, "%Y.%m.%d").date()
         except ValueError:
             await message.answer(
                 "❌ Неверный формат даты.\n"
-                "Используйте: `/dop 2025.09.26`",
+                "Используйте: `/sales 2025.09.26`",
                 parse_mode="Markdown"
             )
             return
@@ -35,28 +40,35 @@ async def cmd_dop(message: types.Message):
     date_iso = target_date.isoformat()
     transactions = await get_cashbox_transactions(date_iso, date_iso)
 
-    TARGET_INCOME_ID = "9534"  # или используйте bot.config.DOP_INCOME_ID, если есть
+    TARGET_INCOME_ID = DOPY_INCOME_ID
     filtered = []
+    total_amount = 0.0  # ← НОВОЕ: общая сумма
+
     for tx in transactions:
         try:
             price = float(tx.get("price", 0))
             income_id = str(tx.get("income", {}).get("id", ""))
             if price > 0 and income_id == TARGET_INCOME_ID:
                 filtered.append(tx)
+                total_amount += price  # ← НОВОЕ: суммируем
         except (ValueError, TypeError, AttributeError):
             continue
 
     if not filtered:
-        await message.answer(f"Нет поступлений по статье «допы» за {target_date.strftime('%d.%m.%Y')}.")
+        await message.answer(f"Нет продаж по статье «допы» за {target_date.strftime('%d.%m.%Y')}.")
         return
 
-    lines = [f"💰 Поступления по статье «допы» за {target_date.strftime('%d.%m.%Y')}:\n"]
+    lines = [f"💰 Продажи по статье «допы» за {target_date.strftime('%d.%m.%Y')}:\n"]
     for tx in filtered:
         time_str = tx.get("date", "")[11:16]  # "14:30"
         amount = float(tx.get("price", 0))
         comment = tx.get("comment", "").strip() or "—"
         amount_fmt = f"{int(amount):,} ₽".replace(",", " ")
         lines.append(f"🕒 {time_str} | {amount_fmt} | {comment}")
+
+    # ← НОВОЕ: добавляем общую сумму
+    total_fmt = f"{int(total_amount):,} ₽".replace(",", " ")
+    lines.append(f"\n💰 Общая сумма продаж: {total_fmt}")
 
     full_text = "\n".join(lines)
     if len(full_text) > 4000:
@@ -69,7 +81,7 @@ async def cmd_dop(message: types.Message):
 
 # --- /cash ---
 @router.message(Command("cash"))
-async def cmd_cash(message: types.Message):
+async def cmd_cash(message: Message):
     user_id = message.from_user.id
 
     # Проверка прав
@@ -150,3 +162,4 @@ async def cmd_cash(message: types.Message):
 
     except Exception as e:
         await message.answer(f"❌ Ошибка при создании операции: {e}")      
+

@@ -22,8 +22,11 @@ if not LITEPMS_LOGIN:
 if not LITEPMS_API_KEY:
     raise ValueError("❌ Не задан LITEPMS_API_KEY в .env")
 
-
+#настройки ИИ
 USE_LOCAL_AI = os.getenv("USE_LOCAL_AI", "false").lower() == "true"
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen:1.8b")
+OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
+
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID")
 CLEANING_REPORTS_CHANNEL_ID_RAW = os.getenv("CLEANING_REPORTS_CHANNEL_ID")
 try:
