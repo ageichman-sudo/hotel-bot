@@ -40,6 +40,6 @@ PERMISSIONS = {
     ],
     "technician": [
         "tasks_repair",
-	"spa",
+		"spa"
     ],
 }
