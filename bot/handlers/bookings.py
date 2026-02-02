@@ -198,7 +198,7 @@ async def cmd_room(message: types.Message):
 # --- /spa ---
 @router.message(Command("spa"))
 async def cmd_spa(message: types.Message):
-    """Показывает брони СПА на 2 дня."""
+    """Показывает брони СПА на 3 дня."""
     # Проверка прав доступа
     if not can_access_command(message.from_user.id, "/spa"):
         await message.answer("❌ У вас нет прав для выполнения этой команды.")
@@ -208,46 +208,52 @@ async def cmd_spa(message: types.Message):
     SPA_ID = SPA_ROOM_ID
     today = date.today()
     tomorrow = today + timedelta(days=1)
-    bookings = await search_checkins(today.isoformat(), tomorrow.isoformat())
+    after_tomorrow = today + timedelta(days=2)
+    bookings = await search_checkins(today.isoformat(), after_tomorrow.isoformat())
 
     spa_bookings = []
     for b in bookings:
-        if b.get("room_id") == SPA_ID and is_active_status(b["status_id"]):
+        # Включаем активные статусы + "не подтверждено"
+        if b.get("room_id") == SPA_ID and b["status_id"] in ("1", "2", "6", "8"):
             checkin_date = b["date_in"][:10]
             checkin_time = b["date_in"][11:16]
             checkout_time = b["date_out"][11:16]
             guest = format_guest_name(b)
             total_guests = int(b.get("person", 1)) + int(b.get("person_add", 0))
+            # Добавляем флаг для выделения
+            is_unconfirmed = b["status_id"] == "1"
             spa_bookings.append({
                 "date": checkin_date,
                 "time_in": checkin_time,
                 "time_out": checkout_time,
                 "guest": guest,
-                "guests": total_guests
+                "guests": total_guests,
+                "is_unconfirmed": is_unconfirmed
             })
             
     # Сортировка по времени начала   
-    spa_bookings.sort(key=lambda x: x["time_in"])
+    spa_bookings.sort(key=lambda x: (x["date"], x["time_in"]))
     
     if not spa_bookings:
-        await message.answer("Нет бронирований в СПА на сегодня и завтра.")
+        await message.answer("Нет бронирований в СПА на 3 дня.")
         return
 
     parts = []
-    for d in [today, tomorrow]:
+    for d in [today, tomorrow, after_tomorrow]:
         d_str = d.isoformat()
-        label = "Сегодня" if d == today else "Завтра"
+        label = "Сегодня" if d == today else ("Завтра" if d == tomorrow else "Послезавтра")
         day_label = f"💆‍♀️ {label}, {d.strftime('%d.%m')}:"
         entries = [b for b in spa_bookings if b["date"] == d_str]
         if entries:
             lines = []
             for b in entries:
+                icon = "* " if b["is_unconfirmed"] else ""
                 lines.append(
-                    f"• {b['guest']} ({b['guests']} гостя)\n"
+                    f"{icon} {b['guest']} ({b['guests']} гостя)\n"
                     f"  🕒 {b['time_in']} – {b['time_out']}"
                 )
             parts.append(f"{day_label}\n" + "\n".join(lines))
         else:
-            parts.append(f"{day_label}\n• Нет бронирований")
+            parts.append(f"{day_label}\n Нет бронирований")
 
     await message.answer("\n\n".join(parts))

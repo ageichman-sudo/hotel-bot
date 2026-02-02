@@ -3,6 +3,9 @@ import logging
 from typing import List, Dict
 from pathlib import Path
 
+import os
+os.environ["CHROMA_TELEMETRY_DISABLED"] = "true"
+
 import chromadb
 from chromadb.config import Settings
 from sentence_transformers import SentenceTransformer

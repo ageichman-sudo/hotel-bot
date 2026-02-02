@@ -26,7 +26,7 @@ def can_access_command(user_id: int, command: str) -> bool:
         "/today_tomorrow": "view_bookings",
         "/room": "view_bookings",
         "/spa": "view_bookings",
-        "/dop": "cash_operations",
+        "/sales": "cash_operations",
         "/cash": "cash_operations",
         "/task": "tasks_manage",
         "/done": "tasks_manage",
@@ -34,7 +34,9 @@ def can_access_command(user_id: int, command: str) -> bool:
         "/ask": "use_ai",
         "/send_cleaning_report": "send_cleaning_report",
         "/arrival": "arrival",
-        "/arrival2": "arrival2", 
+        "/arrival2": "arrival2",
+        "/sales": "sales",
+        "/sales2": "sales2",
         # Добавьте другие команды и соответствующие им разрешения
     }
 

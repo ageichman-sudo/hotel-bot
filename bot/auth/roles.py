@@ -3,7 +3,7 @@
 # Пример: chat_id → роль
 USER_ROLES = {
     719582469: "manager",      # управляющий (ANTON)
-    987654321: "admin",        # администратор (MYHILLS)
+    1786321676: "admin",        # администратор (MYHILLS)
     445980456: "admin",        # Олеся
     882514266: "admin",        # Ангелина
     5251516574: "admin",       # Лена
@@ -19,7 +19,9 @@ USER_ROLES = {
 
 # Права для каждой роли
 PERMISSIONS = {
-    "manager": ["view_all"],
+    "manager": [
+        "view_all"
+    ],
     "admin": [
         "tasks_manage",
         "cleaning_schedule",
@@ -40,5 +42,6 @@ PERMISSIONS = {
     ],
     "technician": [
         "tasks_repair",
+		"spa"
     ],
 }

@@ -1,33 +1,40 @@
-from aiogram import Router, types
+import logging
+from aiogram import Router, F
 from aiogram.filters import Command
 from datetime import date, datetime
+from aiogram.types import Message
 
 from bot.api.litepms import get_cashbox_transactions, add_cashbox_transaction
-from bot.utils.permissions import can_access_command  # ← НОВОЕ: проверка прав
+from bot.utils.permissions import can_access_command
+from bot.config import DOPY_INCOME_ID
 
 router = Router()
+logger = logging.getLogger(__name__)
 
-# --- /dop ---
-@router.message(Command("dop"))
-async def cmd_dop(message: types.Message):
-    user_id = message.from_user.id
-
-    # Проверка прав
-    if not can_access_command(user_id, "/dop"):
+# --- /sales ---
+@router.message(Command("sales"))
+async def cmd_sales(message: Message):
+    """Показывает продажи по статье дохода 9534 за указанную дату."""
+    
+    # Проверка прав через can_access_command
+    if not can_access_command(message.from_user.id, "/sales"):
         await message.answer("❌ У вас нет прав для выполнения этой команды.")
+        logger.warning(f"Пользователь {message.from_user.id} попытался выполнить /sales без прав.")
         return
 
     args = message.text.split(maxsplit=1)
     if len(args) < 2:
+        # Если дата не указана — используем сегодня
         target_date = date.today()
     else:
         date_str = args[1].strip()
         try:
+            # Поддерживаем формат: ГГГГ.ММ.ДД
             target_date = datetime.strptime(date_str, "%Y.%m.%d").date()
         except ValueError:
             await message.answer(
                 "❌ Неверный формат даты.\n"
-                "Используйте: `/dop 2025.09.26`",
+                "Используйте: `/sales 2025.09.26`",
                 parse_mode="Markdown"
             )
             return
@@ -35,28 +42,35 @@ async def cmd_dop(message: types.Message):
     date_iso = target_date.isoformat()
     transactions = await get_cashbox_transactions(date_iso, date_iso)
 
-    TARGET_INCOME_ID = "9534"  # или используйте bot.config.DOP_INCOME_ID, если есть
+    TARGET_INCOME_ID = DOPY_INCOME_ID
     filtered = []
+    total_amount = 0.0  # ← НОВОЕ: общая сумма
+
     for tx in transactions:
         try:
             price = float(tx.get("price", 0))
             income_id = str(tx.get("income", {}).get("id", ""))
             if price > 0 and income_id == TARGET_INCOME_ID:
                 filtered.append(tx)
+                total_amount += price  # ← НОВОЕ: суммируем
         except (ValueError, TypeError, AttributeError):
             continue
 
     if not filtered:
-        await message.answer(f"Нет поступлений по статье «допы» за {target_date.strftime('%d.%m.%Y')}.")
+        await message.answer(f"Нет продаж по статье «допы» за {target_date.strftime('%d.%m.%Y')}.")
         return
 
-    lines = [f"💰 Поступления по статье «допы» за {target_date.strftime('%d.%m.%Y')}:\n"]
+    lines = [f"💰 Продажи по статье «допы» за {target_date.strftime('%d.%m.%Y')}:\n"]
     for tx in filtered:
         time_str = tx.get("date", "")[11:16]  # "14:30"
         amount = float(tx.get("price", 0))
         comment = tx.get("comment", "").strip() or "—"
         amount_fmt = f"{int(amount):,} ₽".replace(",", " ")
         lines.append(f"🕒 {time_str} | {amount_fmt} | {comment}")
+
+    # ← НОВОЕ: добавляем общую сумму
+    total_fmt = f"{int(total_amount):,} ₽".replace(",", " ")
+    lines.append(f"\n💰 Общая сумма продаж: {total_fmt}")
 
     full_text = "\n".join(lines)
     if len(full_text) > 4000:
@@ -69,7 +83,7 @@ async def cmd_dop(message: types.Message):
 
 # --- /cash ---
 @router.message(Command("cash"))
-async def cmd_cash(message: types.Message):
+async def cmd_cash(message: Message):
     user_id = message.from_user.id
 
     # Проверка прав
@@ -150,3 +164,96 @@ async def cmd_cash(message: types.Message):
 
     except Exception as e:
         await message.answer(f"❌ Ошибка при создании операции: {e}")      
+
+# --- /sales2 ---
+@router.message(Command("sales2"))
+async def cmd_sales2(message: Message):
+    """Показывает продажи по способу оплаты за указанную дату."""
+    user_id = message.from_user.id
+
+    # Проверка прав
+    if not can_access_command(user_id, "/sales2"):
+        await message.answer("❌ У вас нет прав для выполнения этой команды.")
+        logger.warning(f"Пользователь {user_id} попытался выполнить /sales2 без прав.")
+        return
+
+    args = message.text.split(maxsplit=2)
+    if len(args) < 2:
+        # Если ничего не указано — используем сегодня и все способы оплаты
+        target_date = date.today()
+        payment_method = None
+    else:
+        # Пробуем распарсить дату
+        try:
+            target_date = datetime.strptime(args[1], "%Y-%m-%d").date()
+            # Если дата указана, то способ оплаты — третий аргумент
+            payment_method = args[2] if len(args) > 2 else None
+        except ValueError:
+            # Возможно, первый аргумент — способ оплаты
+            target_date = date.today()
+            payment_method = args[1]
+
+    # Получаем транзакции
+    date_iso = target_date.isoformat()
+    transactions = await get_cashbox_transactions(date_iso, date_iso)
+
+    if not transactions:
+        await message.answer(f"📭 Нет операций в кассе за {target_date.strftime('%d.%m.%Y')}.")
+        return
+
+    # Сопоставление способов оплаты
+    PAYMENT_METHOD_MAP = {
+        "наличные": "10874",
+        "переводом на карту": "17265",
+        "расчетный счет": "17266",
+        "эквайринг": "17267",
+    }
+
+    # Фильтруем доходы (> 0) и по способу оплаты
+    filtered = []
+    total_amount = 0.0
+
+    for tx in transactions:
+        try:
+            price = float(tx.get("price", 0))
+            pay_type = tx.get("pay_type", {}).get("title", "").strip()
+            if price > 0:
+                if payment_method:
+                    if pay_type.lower() == payment_method.lower():
+                        filtered.append(tx)
+                        total_amount += price
+                else:
+                    # Если способ оплаты не указан — показываем все доходы
+                    filtered.append(tx)
+                    total_amount += price
+        except (ValueError, TypeError, AttributeError):
+            continue
+
+    if not filtered:
+        pm_label = f" по способу оплаты «{payment_method}»" if payment_method else ""
+        await message.answer(f"📭 Нет доходов{pm_label} за {target_date.strftime('%d.%m.%Y')}.")
+        return
+
+    lines = [f"💰 Продажи за {target_date.strftime('%d.%m.%Y')}:\n"]
+    if payment_method:
+        lines[0] += f"(способ оплаты: {payment_method})\n"
+
+    for tx in filtered:
+        time_str = tx.get("date", "")[11:16]  # "14:30"
+        amount = float(tx.get("price", 0))
+        comment = tx.get("comment", "").strip() or "—"
+        pay_type = tx.get("pay_type", {}).get("title", "").strip() or "—"
+        amount_fmt = f"{int(amount):,} ₽".replace(",", " ")
+        lines.append(f"🕒 {time_str} | {amount_fmt} | {pay_type} | {comment}")
+
+    # Добавляем общую сумму
+    total_fmt = f"{int(total_amount):,} ₽".replace(",", " ")
+    lines.append(f"\n💰 Общая сумма: {total_fmt}")
+
+    full_text = "\n".join(lines)
+    if len(full_text) > 4000:
+        parts = [full_text[i:i+4000] for i in range(0, len(full_text), 4000)]
+        for part in parts:
+            await message.answer(part)
+    else:
+        await message.answer(full_text)
