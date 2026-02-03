@@ -15,12 +15,10 @@ BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 LITEPMS_LOGIN = os.getenv("LITEPMS_LOGIN")
 LITEPMS_API_KEY = os.getenv("LITEPMS_API_KEY")
 
+# Для тестового режима не будем требовать обязательные параметры
 if not BOT_TOKEN:
-    raise ValueError("❌ Не задан TELEGRAM_BOT_TOKEN в .env")
-if not LITEPMS_LOGIN:
-    raise ValueError("❌ Не задан LITEPMS_LOGIN в .env")
-if not LITEPMS_API_KEY:
-    raise ValueError("❌ Не задан LITEPMS_API_KEY в .env")
+    logger.warning("⚠️ TELEGRAM_BOT_TOKEN не задан в .env (требуется для реального запуска)")
+    BOT_TOKEN = None
 
 #настройки ИИ
 USE_LOCAL_AI = os.getenv("USE_LOCAL_AI", "false").lower() == "true"
@@ -53,7 +51,7 @@ if CLEANING_ZONES_RAW:
         logger.error(f"❌ Ошибка парсинга CLEANING_ZONES из .env: {e}")
         CLEANING_ZONES = []
 else:
-    logger.warning("⚠️ Список зон уборки (CLEANING_ZONES) не задан в .env")
+    logger.info("ℹ️ Список зон уборки (CLEANING_ZONES) не задан в .env")
     CLEANING_ZONES = []
 
 #Категории для arrivals

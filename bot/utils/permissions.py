@@ -35,7 +35,7 @@ def can_access_command(user_id: int, command: str) -> bool:
         "/send_cleaning_report": "send_cleaning_report",
         "/arrival": "arrival",
         "/arrival2": "arrival2",
-	"/sales": "sales", 
+        "/sales": "sales", 
         # Добавьте другие команды и соответствующие им разрешения
     }
 

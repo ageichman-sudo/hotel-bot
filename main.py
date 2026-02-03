@@ -9,9 +9,8 @@ from aiogram.fsm.storage.memory import MemoryStorage
 
 # Импорт настроек
 from bot.config import BOT_TOKEN
-from bot.rag.search import init_rag 
 
-# Импорт роутеров
+# Импорт роутеров (без RAG)
 from bot.handlers.base import router as base_router
 from bot.handlers.bookings import router as bookings_router
 from bot.handlers.finance import router as finance_router
@@ -66,7 +65,7 @@ async def main():
     dp.include_router(tasks_router)
     dp.include_router(voice_router)
     dp.include_router(cleaning_report_router)
-    
+
     if AI_ROUTER_AVAILABLE:
         dp.include_router(ai_router)
         logger.info("✅ Роутер ИИ (/ask) подключен.")
@@ -85,13 +84,6 @@ async def main():
         except asyncio.CancelledError:
             logger.info("✅ Задача обновления кэша отменена.")
         logger.info("🛑 Бот остановлен.")
-        
- # Инициализация RAG
-    try:
-        await init_rag()
-        logger.info("✅ RAG инициализирован.")
-    except Exception as e:
-        logger.error(f"❌ Ошибка инициализации RAG: {e}")
 
 if __name__ == "__main__":
     try:
