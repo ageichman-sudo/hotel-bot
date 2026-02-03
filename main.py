@@ -2,7 +2,7 @@
 import asyncio
 import logging
 from dotenv import load_dotenv
-load_dotenv()
+load_dotenv(override=True)
 
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage

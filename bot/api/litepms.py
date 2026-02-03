@@ -4,7 +4,7 @@ import logging
 from datetime import date, datetime
 from typing import Dict, List, Union, Any, Optional
 
-from bot.config import BASE_URL, LITEPMS_LOGIN, LITEPMS_API_KEY, SPA_ROOM_ID, DOPY_INCOME_ID
+from bot.config import BASE_URL, LITEPMS_LOGIN, LITEPMS_API_KEY, SPA_ROOM_ID, DOPY_INCOME_ID, DEFAULT_PAY_TYPE_ID
 
 logger = logging.getLogger(__name__)
 
@@ -117,16 +117,23 @@ async def add_cashbox_transaction(
     comment: str,
     income_id: str = None,
     expense_id: str = None,
-    booking_id: int = None
+    booking_id: int = None,
+    pay_type_id: int = None  # по умолчанию будет использовано значение из конфига
 ) -> dict:
     """
     Создаёт кассовую операцию.
     type: 0 — доход, 1 — расход
+    pay_type_id: по умолчанию берется из конфига (наличные)
     """
+    # Если pay_type_id не указан, используем значение из конфига
+    if pay_type_id is None:
+        pay_type_id = DEFAULT_PAY_TYPE_ID
+
     data = {
         "price": abs(price),
         "type": type,
-        "comment": comment
+        "comment": comment,
+        "pay_type_id": pay_type_id
     }
     if type == 0 and income_id:
         data["income_id"] = income_id

@@ -72,7 +72,7 @@ async def cmd_spa_redirect(message: types.Message):
 
 # --- Исправленный редирект на Отчет по уборке ---
 @router.message(lambda message: message.text == "🧼 Отчет по уборке")
-async def start_cleaning_report_redirect(message: types.Message):  # <-- Убран state
+async def start_cleaning_report_redirect(message: types.Message, state: FSMContext):  # <-- Добавлен state
     """Перенаправляет в модуль отчетов по уборке."""
     from bot.utils.permissions import can_access_command
     if not can_access_command(message.from_user.id, "/send_cleaning_report"):
@@ -81,9 +81,9 @@ async def start_cleaning_report_redirect(message: types.Message):  # <-- Убр�
 
     try:
         # Импортируем команду напрямую
-        from bot.handlers.cleaning_report import cmd_start_cleaning_report
-        # Вызываем команду, НЕ передавая state
-        await cmd_start_cleaning_report(message)  # <-- Без state
+        from bot.handlers.cleaning_report import start_cleaning_report
+        # Вызываем команду с правильными параметрами
+        await start_cleaning_report(message, state)
     except ImportError:
         # Если функция не найдена, отправляем команду
         await message.answer("/cleaning_report")
@@ -108,7 +108,7 @@ async def cmd_show_admin_menu(message: types.Message):
     kb = ReplyKeyboardBuilder()
     kb.button(text="/cash")
     kb.button(text="/task")
-    kb.button(text="/dopy")
+    kb.button(text="/sales")
     kb.button(text="/ask")
     kb.button(text="/room")  # <-- /room перемещен сюда
     kb.button(text="🔙 Назад")

@@ -62,6 +62,10 @@ async def cancel_zone_selection(message: Message, state: FSMContext):
     await state.clear()
     await message.answer("↩️ Отправка отчета по уборке отменена.")
 
+    # Возвращаем к главному меню
+    from bot.handlers.base import cmd_start
+    await cmd_start(message)
+
 # Хендлер выбора зоны
 @router.message(StateFilter(CleaningReportState.waiting_for_zone_selection))
 async def process_zone_selection(message: Message, state: FSMContext):
@@ -222,6 +226,10 @@ async def process_comment_input(message: Message, state: FSMContext):
     if not report_data:
         await message.answer("❌ Ошибка. Начните сначала.")
         await state.clear()
+
+        # Возвращаем к главному меню
+        from bot.handlers.base import cmd_start
+        await cmd_start(message)
         return
 
     comment = message.text.strip()
@@ -238,6 +246,10 @@ async def process_final_step(message: Message, state: FSMContext):
     if not report_data:
         await message.answer("❌ Ошибка. Начните сначала.")
         await state.clear()
+
+        # Возвращаем к главному меню
+        from bot.handlers.base import cmd_start
+        await cmd_start(message)
         return
 
     # --- Отправка отчета в канал ---
@@ -246,6 +258,10 @@ async def process_final_step(message: Message, state: FSMContext):
         await message.answer("❌ Не удалось отправить отчет: не задан `CLEANING_REPORTS_CHANNEL_ID` в `.env`.")
         await state.clear()
         logger.error("CLEANING_REPORTS_CHANNEL_ID не задан в .env при попытке отправить отчет по уборке.")
+
+        # Возвращаем к главному меню
+        from bot.handlers.base import cmd_start
+        await cmd_start(message)
         return
 
     try:
@@ -311,11 +327,19 @@ async def process_final_step(message: Message, state: FSMContext):
         logger.error(f"Ошибка при подготовке к отправке отчета по уборке зоны '{zone_name}': {specific_error_msg}")
         await message.answer(f"❌ Ошибка: {specific_error_msg}")
         await state.clear()
+
+        # Возвращаем к главному меню
+        from bot.handlers.base import cmd_start
+        await cmd_start(message)
         return
     except Exception as e:
         logger.error(f"Ошибка при отправке отчета по уборке зоны '{zone_name}' в канал: {e}", exc_info=True)
         await message.answer("⚠️ Не удалось отправить отчет. Попробуйте позже.")
         await state.clear()
+
+        # Возвращаем к главному меню
+        from bot.handlers.base import cmd_start
+        await cmd_start(message)
         return # Прерываем дальнейшую обработку, если не удалось отправить
 
     # --- Обновление статуса уборки в Lite PMS ---
@@ -344,3 +368,7 @@ async def process_final_step(message: Message, state: FSMContext):
     await state.clear()
     # Отправляем уведомление пользователю
     await message.answer(f"✅ Отчет по уборке зоны **{report_data['zone_name']}** отправлен в канал.")
+
+    # Возвращаем к главному меню
+    from bot.handlers.base import cmd_start
+    await cmd_start(message)

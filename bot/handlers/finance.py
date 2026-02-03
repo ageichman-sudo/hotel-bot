@@ -148,18 +148,24 @@ async def cmd_cash(message: Message):
         result = await add_cashbox_transaction(
             price=amount,
             type=type_id,
-            comment=comment,
-            # pay_type_id по умолчанию = 10874 (наличные), можно не указывать
+            comment=comment
         )
-        op_id = result.get("data", [{}])[0].get("operation_id", "неизвестен")
+
+        # Попробуем получить ID операции из результата
+        op_id = "неизвестен"
+        if "data" in result and isinstance(result["data"], list) and len(result["data"]) > 0:
+            op_id = result["data"][0].get("operation_id", "неизвестен")
+        elif "data" in result and isinstance(result["data"], dict):
+            op_id = result["data"].get("operation_id", "неизвестен")
+
         await message.answer(f"✅ Операция создана: ID {op_id}, {amount} ₽, '{comment}'")
-        
+
         # --- ИСПРАВЛЕНИЕ: await внутри async def ---
         # Возвращаем к админ-меню
-        from .base import cmd_admin_menu
-        await cmd_admin_menu(message)
+        from .base import cmd_show_admin_menu
+        await cmd_show_admin_menu(message)
         # ------------------------------------------
 
     except Exception as e:
-        await message.answer(f"❌ Ошибка при создании операции: {e}")      
+        await message.answer(f"❌ Ошибка при создании операции: {e}")
 

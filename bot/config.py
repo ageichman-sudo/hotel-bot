@@ -64,3 +64,6 @@ DB_PATH = Path("tasks.db")
 SPA_ROOM_ID = "49518"
 DOPY_INCOME_ID = "9534"
 FAQ_PATH = Path("faq.json")
+
+# ID способа оплаты по умолчанию (наличные)
+DEFAULT_PAY_TYPE_ID = int(os.getenv("DEFAULT_PAY_TYPE_ID", "10874"))
