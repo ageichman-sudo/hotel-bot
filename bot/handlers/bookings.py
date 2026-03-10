@@ -23,47 +23,6 @@ async def load_rooms_cache():
     ROOMS_CACHE = await fetch_rooms()
     logger.info(f"Загружено {len(ROOMS_CACHE)} номеров в кэш")
 
-# --- /arrival2 ---
-@router.message(Command("arrival2"))
-async def cmd_arrival2(message: types.Message):
-    """Отправляет список гостей, заезжающих сегодня и завтра."""
-    # Проверка прав доступа
-    if not can_access_command(message.from_user.id, "/arrival2"):
-        await message.answer("❌ У вас нет прав для выполнения этой команды1.")
-        logger.warning(f"Пользователь {message.from_user.id} попытался выполнить /arrival2 без прав.")
-        return
-
-    today = date.today()
-    tomorrow = today + timedelta(days=1)
-    bookings = await search_checkins(today.isoformat(), tomorrow.isoformat())
-
-    grouped = {today.isoformat(): [], tomorrow.isoformat(): []}
-    for b in bookings:
-        if is_active_status(b["status_id"]):
-            d = b["date_in"][:10]
-            if d in grouped:
-                grouped[d].append(b)
-
-    parts = []
-    for d in [today, tomorrow]:
-        label = "Сегодня" if d == today else "Завтра"
-        entries = grouped[d.isoformat()]
-        if entries:
-            lines = []
-            for b in entries:
-                guest = format_guest_name(b)
-                # Используем кэш для получения названия номера
-                from bot.cache import get_room_name
-                room_name = ROOMS_CACHE.get(str(b['room_id']), f"ID {b['room_id']}")
-                total_guests = int(b.get('person', 1)) + int(b.get('person_add', 0))
-                lines.append(f"• {room_name} — {guest} ({total_guests} гостя)")
-            parts.append(f"📅 {label}, {d.strftime('%d.%m')}:\n" + "\n".join(lines))
-        else:
-            parts.append(f"📅 {label}, {d.strftime('%d.%m')}:\n• Нет заездов")
-
-    await message.answer("\n\n".join(parts))
-
-
 # --- /arrival ---
 @router.message(Command("arrival"))
 async def cmd_arrival(message: types.Message):
@@ -121,79 +80,6 @@ async def cmd_arrival(message: types.Message):
             parts.append(f"📅 {label}, {d.strftime('%d.%m')}:\n• Нет заездов")
 
     await message.answer("\n\n".join(parts))
-
-# --- /room ---
-@router.message(Command("room"))
-async def cmd_room(message: types.Message):
-    """Показывает заезды в конкретный номер по названию."""
-    # Проверка прав доступа
-    if not can_access_command(message.from_user.id, "/room"):
-        await message.answer("❌ У вас нет прав для выполнения этой команды.")
-        logger.warning(f"Пользователь {message.from_user.id} попытался выполнить /room без прав.")
-        return
-
-    args = message.text.split(maxsplit=1)
-    if len(args) < 2:
-        await message.answer("Пример: `/room Дом 12`", parse_mode="Markdown")
-        return
-
-    room_query = args[1].strip().lower()
-    
-    # Ищем room_id по названию
-    target_room_id = None
-    for rid, rname in ROOMS_CACHE.items():
-        if isinstance(rname, str) and rname.lower() == room_query:
-            target_room_id = rid
-            break
-        elif isinstance(rname, list):
-            for name in rname:
-                if name.lower() == room_query:
-                    target_room_id = rid
-                    break
-            if target_room_id:
-                break
-
-    if not target_room_id:
-        # Попробуем частичное совпадение
-        matches = []
-        for rid, rnames in ROOMS_CACHE.items():
-            if isinstance(rnames, list):
-                rname = ", ".join(rnames).strip()
-            else:
-                rname = str(rnames).strip()
-            if room_query in rname.lower():
-                matches.append(rname)
-        if matches:
-            await message.answer(
-                f"Номер «{room_query}» не найден. Возможно, вы имели в виду:\n" + "\n".join(f"• {m}" for m in matches)
-            )
-        else:
-            await message.answer(f"Номер «{room_query}» не найден.")
-        return
-
-    today = date.today()
-    tomorrow = today + timedelta(days=1)
-    bookings = await search_checkins(today.isoformat(), tomorrow.isoformat())
-
-    matched = []
-    for b in bookings:
-        if b["room_id"] == target_room_id and is_active_status(b["status_id"]):
-            checkin_date = b["date_in"][:10]
-            guest = format_guest_name(b)
-            total_guests = int(b.get("person", 1)) + int(b.get("person_add", 0))
-            matched.append((checkin_date, guest, total_guests))
-
-    if not matched:
-        room_name = ROOMS_CACHE.get(target_room_id, f"ID {target_room_id}")
-        await message.answer(f"Нет заездов в «{room_name}» на сегодня и завтра.")
-    else:
-        lines = []
-        for checkin_date, guest, guests in matched:
-            d_label = "Сегодня" if checkin_date == today.isoformat() else "Завтра"
-            lines.append(f"• {d_label} — {guest} ({guests} гостя)")
-        room_name = ROOMS_CACHE.get(target_room_id, f"ID {target_room_id}")
-        await message.answer(f"🏨 {room_name}:\n" + "\n".join(lines))
-
 
 # --- /spa ---
 @router.message(Command("spa"))

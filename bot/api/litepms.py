@@ -99,12 +99,43 @@ async def search_checkins(from_date: str, to_date: str) -> List[dict]:
     logger.error(f"Ошибка search_checkins: {data}")
     return []
 
+# --- Terms and Categories ---
+async def get_terms_categories() -> List[dict]:
+    """Получает категории справочников из Lite PMS."""
+    data = await _request("getTermsCat")
+    if data.get("status") == "success":
+        return data.get("data", [])
+    logger.error(f"Ошибка get_terms_categories: {data}")
+    return []
+
+async def get_terms_by_category(cat_id: str) -> List[dict]:
+    """Получает значения справочника по ID категории."""
+    data = await _request("getTerms", {"cat_id": cat_id})
+    if data.get("status") == "success":
+        return data.get("data", [])
+    logger.error(f"Ошибка get_terms_by_category: {data}")
+    return []
+
 # --- Cashbox ---
 async def get_cashbox_transactions(from_date: str, to_date: str) -> List[dict]:
-    """Получает кассовые операции за период."""
+    """
+    Получает кассовые операции за период.
+    LitePMS API использует формат DD-MM-YYYY.
+    """
+    # Конвертируем ISO формат (YYYY-MM-DD) в русский (DD-MM-YYYY) если нужно
+    def convert_date(d):
+        try:
+            # Проверяем, это ISO формат (YYYY-MM-DD)
+            if len(d) == 10 and d[4] == '-':
+                parts = d.split('-')
+                return f"{parts[2]}-{parts[1]}-{parts[0]}"  # DD-MM-YYYY
+            return d
+        except:
+            return d
+    
     data = await _request("getCashboxTransaction", {
-        "from_date": from_date,
-        "to_date": to_date,
+        "from_date": convert_date(from_date),
+        "to_date": convert_date(to_date),
     }, use_post=True)
     if data.get("status") == "success":
         return data.get("data", [])

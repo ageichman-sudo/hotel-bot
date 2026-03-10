@@ -67,3 +67,14 @@ FAQ_PATH = Path("faq.json")
 
 # ID способа оплаты по умолчанию (наличные)
 DEFAULT_PAY_TYPE_ID = int(os.getenv("DEFAULT_PAY_TYPE_ID", "10874"))
+
+# --- MAX Messenger API ---
+MAX_API_TOKEN = os.getenv("MAX_API_TOKEN")
+MAX_API_URL = os.getenv("MAX_API_URL", "https://platform-api.max.ru")
+MAX_USE_POLLING = os.getenv("MAX_USE_POLLING", "true").lower() == "true"
+MAX_WEBHOOK_URL = os.getenv("MAX_WEBHOOK_URL")
+
+if MAX_API_TOKEN:
+    logger.info("✅ MAX API токен найден")
+else:
+    logger.info("ℹ️ MAX API токен не задан (MAX_API_TOKEN)")

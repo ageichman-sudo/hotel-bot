@@ -110,7 +110,6 @@ async def cmd_show_admin_menu(message: types.Message):
     kb.button(text="/task")
     kb.button(text="/sales")
     kb.button(text="/ask")
-    kb.button(text="/room")  # <-- /room перемещен сюда
     kb.button(text="🔙 Назад")
     kb.adjust(2)
 

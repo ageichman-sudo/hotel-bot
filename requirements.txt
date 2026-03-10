@@ -6,3 +6,13 @@ torch==2.8.0
 torchaudio==2.8.0
 chromadb==0.5.0
 sentence-transformers==2.2.2
+
+# OCR для распознавания паспортов (RussianDocsOCR)
+paddlepaddle==2.6.1
+paddleocr==2.9.1
+opencv-python-headless==4.10.0.84
+Pillow==10.4.0
+
+# MAX Messenger API (FastAPI webhook server)
+fastapi==0.115.0
+uvicorn==0.32.0

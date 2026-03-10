@@ -30,7 +30,8 @@ PERMISSIONS = {
         "view_bookings",
         "send_cleaning_report",
         "arrival",
-        "spa"
+        "spa",
+        "passport_scan"
     ],
     "housekeeper": [
         "cleaning_schedule",

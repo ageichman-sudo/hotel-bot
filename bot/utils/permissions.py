@@ -24,18 +24,18 @@ def can_access_command(user_id: int, command: str) -> bool:
     command_perms_map = {
         "/start": "view_basic",
         "/today_tomorrow": "view_bookings",
-        "/room": "view_bookings",
         "/spa": "view_bookings",
         "/sales": "cash_operations",
         "/cash": "cash_operations",
+        "/cashall": "cash_operations",
+        "/summary": "cash_operations",
         "/task": "tasks_manage",
         "/done": "tasks_manage",
         "/tasks": "tasks_manage",
         "/ask": "use_ai",
         "/send_cleaning_report": "send_cleaning_report",
         "/arrival": "arrival",
-        "/arrival2": "arrival2",
-        "/sales": "sales", 
+        "/passport": "passport_scan",
         # Добавьте другие команды и соответствующие им разрешения
     }
 
