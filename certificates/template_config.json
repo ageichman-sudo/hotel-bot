@@ -1,0 +1,44 @@
+{
+  "template": "certificates/template.png",
+  "width": 1183,
+  "height": 1537,
+  "fields": {
+    "greeting": {
+      "x": 591,
+      "y": 100,
+      "font": "fonts/Pushkin.ttf",
+      "font_size": 52,
+      "color": "#654528",
+      "anchor": "mm",
+      "template": "{name}!",
+      "max_length": 60
+    },
+    "appeal": {
+      "x": 591,
+      "y": 180,
+      "font": "fonts/Pushkin.ttf",
+      "font_size": 52,
+      "color": "#654528",
+      "anchor": "mm",
+      "text": "Ты стал обладателем"
+    },
+    "amount": {
+      "x": 591,
+      "y": 450,
+      "font": "fonts/Gilroy-Regular.ttf",
+      "font_size": 100,
+      "color": "#654528",
+      "anchor": "mm",
+      "suffix": " ₽"
+    },
+    "activation_code": {
+      "x": 230,
+      "y": 1417,
+      "font": "fonts/CenturyGothic.ttf",
+      "font_size": 30,
+      "color": "#654528",
+      "anchor": "mm",
+      "prefix": ""
+    }
+  }
+}

@@ -110,6 +110,7 @@ async def cmd_show_admin_menu(message: types.Message):
     kb.button(text="/task")
     kb.button(text="/sales")
     kb.button(text="/ask")
+    kb.button(text="🎁 Сертификаты")
     kb.button(text="🔙 Назад")
     kb.adjust(2)
 
@@ -118,6 +119,21 @@ async def cmd_show_admin_menu(message: types.Message):
         "Доступные команды:",
         reply_markup=kb.as_markup(resize_keyboard=True)
     )
+
+
+# --- Кнопка "🎁 Сертификаты" ---
+
+@router.message(lambda message: message.text == "🎁 Сертификаты")
+async def cmd_gift_menu_redirect(message: types.Message):
+    """Перенаправляет в меню сертификатов."""
+    try:
+        from bot.gift.handlers import cmd_gift_menu
+        await cmd_gift_menu(message)
+    except ImportError:
+        await message.answer("/gift")
+    except Exception as e:
+        logger.error(f"Ошибка при вызове меню сертификатов: {e}")
+        await message.answer("⚠️ Произошла ошибка при открытии меню сертификатов.")
 
 
 # --- Кнопка "Назад" ---

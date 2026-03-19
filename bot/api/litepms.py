@@ -4,7 +4,7 @@ import logging
 from datetime import date, datetime
 from typing import Dict, List, Union, Any, Optional
 
-from bot.config import BASE_URL, LITEPMS_LOGIN, LITEPMS_API_KEY, SPA_ROOM_ID, DOPY_INCOME_ID, DEFAULT_PAY_TYPE_ID
+from bot.config import BASE_URL, LITEPMS_LOGIN, LITEPMS_API_KEY, SPA_ROOM_ID, DOPY_INCOME_ID, DEFAULT_PAY_TYPE_ID, CERTIFICATES_INCOME_ID, CERTIFICATES_PAY_TYPE_ID
 
 logger = logging.getLogger(__name__)
 
@@ -190,6 +190,33 @@ async def set_cleaning_status(room_id: str, status_id: str = "0") -> dict:
     if result.get("success") != "true":
         error_msg = result.get("data", "Неизвестная ошибка или некорректный ответ от API.")
         logger.error(f"Ошибка set_cleaning_status для room_id={room_id}: {error_msg}")
+        raise RuntimeError(f"Lite PMS вернул ошибку: {error_msg}")
+    return result
+
+
+# --- Certificates ---
+async def add_certificate_transaction(
+    price: float,
+    comment: str
+) -> dict:
+    """
+    Создаёт кассовую операцию при продаже сертификата.
+    type: 0 — доход
+    income_id: статья дохода "Сертификаты" (из конфига)
+    pay_type_id: способ оплаты "Перевод на карту" (из конфига)
+    """
+    data = {
+        "price": abs(price),
+        "type": 0,  # доход
+        "comment": comment,
+        "income_id": CERTIFICATES_INCOME_ID,
+        "pay_type_id": CERTIFICATES_PAY_TYPE_ID
+    }
+
+    result = await _request("addCashboxTransaction", data, use_post=True)
+    if result.get("success") != "true":
+        error_msg = result.get("data", "Неизвестная ошибка или некорректный ответ от API.")
+        logger.error(f"Ошибка add_certificate_transaction: {error_msg}")
         raise RuntimeError(f"Lite PMS вернул ошибку: {error_msg}")
     return result
 

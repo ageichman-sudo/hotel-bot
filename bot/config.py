@@ -63,6 +63,8 @@ BASE_URL = "https://litepms.ru/api"
 DB_PATH = Path("tasks.db")
 SPA_ROOM_ID = "49518"
 DOPY_INCOME_ID = "9534"
+CERTIFICATES_INCOME_ID = os.getenv("CERTIFICATES_INCOME_ID", "9534")  # Статья дохода "Сертификаты"
+CERTIFICATES_PAY_TYPE_ID = int(os.getenv("CERTIFICATES_PAY_TYPE_ID", "10874"))  # Способ оплаты "Перевод на карту"
 FAQ_PATH = Path("faq.json")
 
 # ID способа оплаты по умолчанию (наличные)

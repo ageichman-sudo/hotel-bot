@@ -1,10 +1,17 @@
 # main.py
 """
 Telegram + MAX Messenger Bot
-Запуск обоих ботов параллельно
+Независимый запуск ботов с изолированной обработкой ошибок
 """
 import asyncio
 import logging
+import os
+import sys
+import time
+
+# Отключаем буферизацию вывода
+os.environ['PYTHONUNBUFFERED'] = '1'
+
 from dotenv import load_dotenv
 load_dotenv(override=True)
 
@@ -22,6 +29,10 @@ from bot.handlers.tasks import router as tasks_router
 from bot.handlers.voice import router as voice_router
 from bot.handlers.cleaning_report import router as cleaning_report_router
 from bot.handlers.passport import router as passport_router
+
+# Импорт роутера подарочных сертификатов
+from bot.gift.handlers import router as gift_router
+from bot.gift.db import init_gift_db
 
 # Импорт и инициализация кэша
 from bot.cache import initialize_cache, periodic_cache_refresh
@@ -56,108 +67,237 @@ else:
     logging.info("ℹ️ MAX API токен не задан")
 
 # Настройка логирования
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+log_dir = 'logs'
+os.makedirs(log_dir, exist_ok=True)
+
+# Прямая запись в файл
+def log_to_file(message, level='INFO'):
+    try:
+        timestamp = time.strftime('%Y-%m-%d %H:%M:%S')
+        with open(f'{log_dir}/bot.log', 'a', encoding='utf-8') as f:
+            f.write(f'{timestamp} - {level} - {message}\n')
+            f.flush()
+        if level == 'ERROR':
+            with open(f'{log_dir}/error.log', 'a', encoding='utf-8') as f:
+                f.write(f'{timestamp} - ERROR - {message}\n')
+                f.flush()
+    except:
+        pass
+
+# Простое логирование в файл
+def setup_logging():
+    log_file = f'{log_dir}/bot.log'
+    
+    logger = logging.getLogger()
+    logger.setLevel(logging.INFO)
+    
+    # File handler с immediate flush
+    fh = logging.FileHandler(log_file, encoding='utf-8')
+    fh.setLevel(logging.INFO)
+    fh.flush = lambda: None  # Dummy flush
+    
+    ch = logging.StreamHandler()
+    ch.setLevel(logging.INFO)
+    
+    formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s', datefmt='%Y-%m-%d %H:%M:%S')
+    fh.setFormatter(formatter)
+    ch.setFormatter(formatter)
+    
+    logger.addHandler(fh)
+    logger.addHandler(ch)
+    
+    # Error handler
+    error_fh = logging.FileHandler(f'{log_dir}/error.log', encoding='utf-8')
+    error_fh.setLevel(logging.ERROR)
+    error_fh.setFormatter(formatter)
+    logger.addHandler(error_fh)
+    
+    # Логирование старта
+    log_to_file('=== ЗАПУСК БОТА ===')
+    
+    return logging.getLogger(__name__)
+
+logger = setup_logging()
+
+# Флаги для управления перезапуском
+RESTART_DELAY = 5  # секунд между попытками перезапуска
+MAX_RESTART_ATTEMPTS = 10  # макс. попыток перезапуска перед остановкой
+
+# Periodic flush для логов
+class FlushHandler(logging.Handler):
+    def emit(self, record):
+        pass  # Пустой handler для flush
+    
+    def flush(self):
+        for handler in logging.getLogger().handlers:
+            if hasattr(handler, 'flush'):
+                handler.flush()
+
+flush_handler = FlushHandler()
+logging.getLogger().addHandler(flush_handler)
+
+# Автоматический flush каждые 30 секунд
+async def periodic_log_flush():
+    while True:
+        await asyncio.sleep(30)
+        log_to_file('Periodic flush', 'DEBUG')
+        for handler in logging.getLogger().handlers:
+            if hasattr(handler, 'flush'):
+                try:
+                    handler.flush()
+                except:
+                    pass
+
+async def run_telegram_bot():
+    """Запуск Telegram бота с независимой обработкой ошибок."""
+    restart_count = 0
+    
+    # Подключаем роутеры один раз до цикла
+    tg_bot = None
+    tg_dp = None
+    
+    while True:
+        try:
+            if not BOT_TOKEN:
+                log_to_file('TELEGRAM_BOT_TOKEN не задан', 'ERROR')
+                logger.error("❌ TELEGRAM_BOT_TOKEN не задан. Telegram бот не запущен.")
+                return
+            
+            log_to_file('[Telegram] Инициализация...', 'INFO')
+            logger.info("🤖 [Telegram] Инициализация...")
+            
+            # Создаём бота и диспетчер только при первой инициализации
+            if tg_bot is None:
+                tg_bot = Bot(token=BOT_TOKEN)
+                tg_dp = Dispatcher(storage=MemoryStorage())
+                
+                # Инициализация кэша
+                try:
+                    await initialize_cache()
+                    logger.info("✅ [Telegram] Кэш инициализирован.")
+                except Exception as e:
+                    logger.error(f"❌ [Telegram] Ошибка кэша: {e}")
+                
+                # Запуск обновления кэша
+                cache_refresh_task = asyncio.create_task(periodic_cache_refresh(3600))
+                
+                # Подключение роутеров (только один раз!)
+                tg_dp.include_router(base_router)
+                tg_dp.include_router(bookings_router)
+                tg_dp.include_router(finance_router)
+                tg_dp.include_router(tasks_router)
+                tg_dp.include_router(voice_router)
+                tg_dp.include_router(cleaning_report_router)
+                tg_dp.include_router(passport_router)
+                tg_dp.include_router(gift_router)
+                
+                init_gift_db()
+                
+                if AI_ROUTER_AVAILABLE:
+                    tg_dp.include_router(ai_router)
+                
+                logger.info("✅ [Telegram] Роутеры подключены.")
+            
+            restart_count = 0  # Сброс счётчика ошибок
+            
+            # Запуск polling
+            logger.info("🚀 [Telegram] Запуск polling...")
+            await tg_dp.start_polling(tg_bot)
+            
+        except asyncio.CancelledError:
+            logger.info("🛑 [Telegram] Остановка по запросу...")
+            break
+        except Exception as e:
+            restart_count += 1
+            logger.error(
+                f"💥 [Telegram] Ошибка (попытка {restart_count}/{MAX_RESTART_ATTEMPTS}): {e}",
+                exc_info=True
+            )
+            if restart_count >= MAX_RESTART_ATTEMPTS:
+                logger.critical("❌ [Telegram] Превышено макс. число попыток. Остановка.")
+                break
+            logger.info(f"⏳ [Telegram] Перезапуск через {RESTART_DELAY} сек...")
+            await asyncio.sleep(RESTART_DELAY)
+
+
+async def run_max_bot():
+    """Запуск MAX бота с независимой обработкой ошибок."""
+    restart_count = 0
+    
+    while True:
+        try:
+            if not MAX_AVAILABLE:
+                log_to_file('[MAX] Бот не инициализирован', 'INFO')
+                logger.info("ℹ️ [MAX] Бот не инициализирован. Пропуск.")
+                return
+            
+            log_to_file('[MAX] Запуск polling...', 'INFO')
+            logger.info("🤖 [MAX] Инициализация...")
+            restart_count = 0
+            
+            logger.info("🚀 [MAX] Запуск polling...")
+            await start_max_polling()
+            
+        except asyncio.CancelledError:
+            logger.info("🛑 [MAX] Остановка по запросу...")
+            break
+        except Exception as e:
+            restart_count += 1
+            logger.error(
+                f"💥 [MAX] Ошибка (попытка {restart_count}/{MAX_RESTART_ATTEMPTS}): {e}",
+                exc_info=True
+            )
+            if restart_count >= MAX_RESTART_ATTEMPTS:
+                logger.critical("❌ [MAX] Превышено макс. число попыток. Остановка.")
+                break
+            logger.info(f"⏳ [MAX] Перезапуск через {RESTART_DELAY} сек...")
+            await asyncio.sleep(RESTART_DELAY)
 
 
 async def main():
     """Основная функция запуска ботов."""
-    if not BOT_TOKEN:
-        logger.critical("❌ Не задан TELEGRAM_BOT_TOKEN в .env")
-        return
-
-    # Инициализация Telegram бота
-    logger.info("🤖 Инициализация Telegram бота...")
-    tg_bot = Bot(token=BOT_TOKEN)
-    tg_dp = Dispatcher(storage=MemoryStorage())
-
-    # Инициализация глобального кэша
-    logger.info("🔄 Инициализация глобального кэша...")
-    try:
-        await initialize_cache()
-        logger.info("✅ Глобальный кэш инициализирован.")
-    except Exception as e:
-        logger.error(f"❌ Ошибка инициализации кэша: {e}")
-
-    # Запуск фоновой задачи обновления кэша
-    cache_refresh_task = asyncio.create_task(periodic_cache_refresh(3600))
-    logger.info("🚀 Задача периодического обновления кэша запущена.")
-
-    # Подключение роутеров Telegram
-    tg_dp.include_router(base_router)
-    tg_dp.include_router(bookings_router)
-    tg_dp.include_router(finance_router)
-    tg_dp.include_router(tasks_router)
-    tg_dp.include_router(voice_router)
-    tg_dp.include_router(cleaning_report_router)
-    tg_dp.include_router(passport_router)
-    logger.info("✅ Роутеры Telegram подключены.")
-
-    if AI_ROUTER_AVAILABLE:
-        tg_dp.include_router(ai_router)
-        logger.info("✅ Роутер ИИ (/ask) подключен.")
-    else:
-        logger.info("ℹ️ Роутер ИИ (/ask) НЕ подключен.")
-
-    # Подключение роутеров MAX
-    if MAX_AVAILABLE and max_dp:
-        max_dp.include_routers(max_router)
-        logger.info("✅ Роутеры MAX подключены.")
-
-    logger.info("=" * 50)
-    logger.info("🚀 ЗАПУСК БОТОВ")
-    logger.info("=" * 50)
+    logger.info("=" * 60)
+    logger.info("🚀 ЗАПУСК БОТОВ (независимый)")
+    logger.info("=" * 60)
     logger.info(f"Telegram Bot: {'✅' if BOT_TOKEN else '❌'}")
     logger.info(f"MAX Bot: {'✅' if MAX_AVAILABLE else 'ℹ️ Отключен'}")
-    logger.info("=" * 50)
+    logger.info("=" * 60)
 
-    # Задачи для обоих ботов
-    tg_polling_task = None
-    max_polling_task = None
+    # Создаём задачи для обоих ботов
+    tasks = []
 
+    # Задача периодического flush логов
+    tasks.append(asyncio.create_task(periodic_log_flush(), name="LogFlush"))
+
+    if BOT_TOKEN:
+        tasks.append(asyncio.create_task(run_telegram_bot(), name="Telegram"))
+
+    if MAX_AVAILABLE and MAX_USE_POLLING:
+        tasks.append(asyncio.create_task(run_max_bot(), name="MAX"))
+
+    if not tasks:
+        logger.error("❌ Нет активных ботов для запуска.")
+        return
+
+    logger.info(f"✅ Запущено ботов: {len(tasks)}")
+    logger.info("=" * 60)
+    
     try:
-        # Запуск Telegram polling
-        tg_polling_task = asyncio.create_task(tg_dp.start_polling(tg_bot))
-        logger.info("✅ Telegram polling запущен")
-
-        # Запуск MAX polling (если включено)
-        if MAX_AVAILABLE and MAX_USE_POLLING:
-            max_polling_task = asyncio.create_task(start_max_polling())
-            logger.info("✅ MAX polling запущен")
-
-        # Ожидание завершения Telegram бота
-        await tg_polling_task
-
+        # Ожидание завершения всех задач
+        await asyncio.gather(*tasks, return_exceptions=True)
     except KeyboardInterrupt:
-        logger.info("🛑 Остановка ботов пользователем...")
+        logger.info("🛑 Остановка пользователем...")
     except Exception as e:
         logger.critical(f"💥 Критическая ошибка: {e}", exc_info=True)
     finally:
-        # Остановка
-        logger.info("🛑 Остановка ботов...")
-
-        # Отмена задач
-        for task, name in [(cache_refresh_task, "кэш"), (max_polling_task, "MAX")]:
-            if task:
-                logger.info(f"🛑 Отмена задачи: {name}...")
-                task.cancel()
-                try:
-                    await task
-                except asyncio.CancelledError:
-                    logger.info(f"✅ Задача остановлена: {name}")
-
-        # Закрытие сессий
-        await tg_bot.session.close()
-        if MAX_AVAILABLE:
-            await stop_max_bot()
-
-        logger.info("🛑 Боты остановлены.")
+        logger.info("🛑 Завершение работы...")
 
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        logger.info("🛑 Бот остановлен пользователем.")
+        logger.info("🛑 Боты остановлены пользователем.")
     except Exception as e:
         logger.critical(f"💥 Критическая ошибка в main(): {e}", exc_info=True)
+

@@ -33,23 +33,19 @@ def create_calendar_keyboard(year: int, month: int):
     Создает inline-клавиатуру с календарем на месяц.
     Возвращает Attachment для отправки.
     """
-    # Получаем календарь месяца
     cal = calendar.monthcalendar(year, month)
     month_name = calendar.month_name[month]
     
     builder = InlineKeyboardBuilder()
     
-    # Заголовок с навигацией
     builder.row(
         CallbackButton(text="◀️", payload=f"sales_cal_prev_{year}_{month}"),
         CallbackButton(text=f"{month_name} {year}", payload="noop"),
         CallbackButton(text="▶️", payload=f"sales_cal_next_{year}_{month}")
     )
     
-    # Дни недели
     builder.row(*[CallbackButton(text=d, payload="noop") for d in ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]])
     
-    # Дни месяца
     for week in cal:
         row_buttons = []
         for day in week:
@@ -59,7 +55,6 @@ def create_calendar_keyboard(year: int, month: int):
                 row_buttons.append(CallbackButton(text=str(day), payload=f"sales_day_{year}_{month}_{day}"))
         builder.row(*row_buttons)
     
-    # Кнопка отмены
     builder.row(CallbackButton(text="❌ Отмена", payload="sales_cancel"))
     
     return builder.as_markup()
@@ -99,7 +94,6 @@ async def show_sales_for_date(event: MessageCreated, target_date: date):
     total_fmt = f"{int(total_amount):,} ₽".replace(",", " ")
     lines.append(f"\n💰 Общая сумма продаж: {total_fmt}")
 
-    # Кнопка для выбора другой даты
     keyboard = InlineKeyboardBuilder()
     keyboard.row(CallbackButton(text="📅 Выбрать другую дату", payload="sales_calendar"))
     attachment = keyboard.as_markup()
@@ -107,13 +101,9 @@ async def show_sales_for_date(event: MessageCreated, target_date: date):
     await event.message.answer("\n".join(lines), parse_mode=ParseMode.MARKDOWN, attachments=[attachment])
     logger.info(f"📨 /sales: найдено {len(filtered)} продаж на сумму {total_fmt}")
 
-# Создаем диспетчер для роутера
 router = Dispatcher()
 
 
-# =============================================================================
-# Команда /start
-# =============================================================================
 @router.message_created(Command('start'))
 async def cmd_start(event: MessageCreated):
     """Приветственное сообщение и главное меню."""
@@ -149,9 +139,6 @@ async def cmd_start(event: MessageCreated):
     logger.info(f"📨 /start от {event.message.sender_username or event.message.sender_id}")
 
 
-# =============================================================================
-# Команда /arrival
-# =============================================================================
 @router.message_created(Command('arrival'))
 async def cmd_arrival(event: MessageCreated):
     """Список заездов на сегодня и завтра."""
@@ -160,18 +147,15 @@ async def cmd_arrival(event: MessageCreated):
         return
     
     try:
-        # Получаем номера для категорий
         target_rooms = await fetch_rooms_by_categories(ARRIVAL_CATEGORIES)
         if not target_rooms:
             await event.message.answer(f"❌ Не найдены номера в категориях: {', '.join(ARRIVAL_CATEGORIES)}")
             return
         
-        # Поиск заездов
         today = date.today()
         tomorrow = today + timedelta(days=1)
         bookings = await search_checkins(today.isoformat(), tomorrow.isoformat())
         
-        # Фильтрация активных заездов
         filtered = [
             b for b in bookings 
             if is_active_status(b.get("status_id")) and str(b["room_id"]) in target_rooms
@@ -181,14 +165,12 @@ async def cmd_arrival(event: MessageCreated):
             await event.message.answer("📅 Нет заездов на сегодня и завтра.")
             return
         
-        # Группировка по датам
         grouped = {today.isoformat(): [], tomorrow.isoformat(): []}
         for b in filtered:
             d = b["date_in"][:10]
             if d in grouped:
                 grouped[d].append(b)
         
-        # Формирование ответа
         parts = []
         for d in [today, tomorrow]:
             label = "Сегодня" if d == today else "Завтра"
@@ -212,9 +194,6 @@ async def cmd_arrival(event: MessageCreated):
         await event.message.answer(f"❌ Ошибка при получении заездов: {e}")
 
 
-# =============================================================================
-# Команда /spa
-# =============================================================================
 @router.message_created(Command('spa'))
 async def cmd_spa(event: MessageCreated):
     """Бронирования СПА на 3 дня."""
@@ -225,7 +204,6 @@ async def cmd_spa(event: MessageCreated):
         after_tomorrow = today + timedelta(days=2)
         bookings = await search_checkins(today.isoformat(), after_tomorrow.isoformat())
         
-        # Фильтрация бронирований СПА
         spa_bookings = [
             b for b in bookings
             if str(b.get("room_id")) == str(SPA_ID)
@@ -236,7 +214,6 @@ async def cmd_spa(event: MessageCreated):
             await event.message.answer("💆‍♀️ Нет бронирований в СПА на 3 дня.")
             return
         
-        # Формирование ответа по дням
         parts = []
         for i, d in enumerate([today, today + timedelta(days=1), today + timedelta(days=2)]):
             d_str = d.isoformat()
@@ -264,9 +241,6 @@ async def cmd_spa(event: MessageCreated):
         await event.message.answer(f"❌ Ошибка при получении бронирований СПА: {e}")
 
 
-# =============================================================================
-# Команда /help
-# =============================================================================
 @router.message_created(Command('help'))
 async def cmd_help(event: MessageCreated):
     """Справка по командам."""
@@ -284,9 +258,6 @@ async def cmd_help(event: MessageCreated):
     logger.info(f"📨 /help от {event.message.sender_username or event.message.sender_id}")
 
 
-# =============================================================================
-# Команда /summary
-# =============================================================================
 @router.message_created(Command('summary'))
 async def cmd_summary(event: MessageCreated):
     """Сводка за сегодня: загрузка + СПА + Касса."""
@@ -297,7 +268,6 @@ async def cmd_summary(event: MessageCreated):
 
     lines = [f"📊 **Сводка за сегодня, {today_str}**\n"]
 
-    # 1. ЗАГРУЗКА (Барны + Новые дома)
     lines.append("**🏠 ЗАГРУЗКА**")
     occupancy_categories = ["Барны", "Новые дома"]
     rooms = await fetch_rooms_by_categories(occupancy_categories)
@@ -316,7 +286,6 @@ async def cmd_summary(event: MessageCreated):
     lines.append(f"  Барны + Новые дома: {len(occupied_rooms)}/{total_rooms} ({occupancy_percent}%)")
     lines.append("")
 
-    # 2. СПА (сессии/брони)
     lines.append("**💆‍♀️ СПА**")
     spa_bookings = await search_checkins(today_iso, today_iso)
     spa_sessions = [
@@ -338,7 +307,6 @@ async def cmd_summary(event: MessageCreated):
             lines.append(f"    ... и еще {len(spa_sessions) - 5}")
     lines.append("")
 
-    # 3. КАССА (за сегодня)
     lines.append("**💰 КАССА**")
     transactions = await get_cashbox_transactions(today_russian, today_russian)
     
@@ -380,13 +348,9 @@ async def cmd_summary(event: MessageCreated):
     logger.info(f"📊 /summary: запрос от {event.message.sender_username or event.message.sender_id}")
 
 
-# =============================================================================
-# Команда /sales
-# =============================================================================
 @router.message_created(Command('sales'))
 async def cmd_sales(event: MessageCreated):
     """Продажи по статье «допы» с выбором даты через календарь."""
-    # Показываем календарь для выбора даты
     today = date.today()
     attachment = create_calendar_keyboard(today.year, today.month)
     
@@ -400,9 +364,6 @@ async def cmd_sales(event: MessageCreated):
     logger.info(f"📨 /sales: показан календарь пользователю {event.message.sender_id}")
 
 
-# =============================================================================
-# Обработка callback от кнопок
-# =============================================================================
 @router.message_created(F.message.callback_data)
 async def handle_callback(event: MessageCreated):
     """Обработка нажатий на кнопки."""
@@ -410,7 +371,6 @@ async def handle_callback(event: MessageCreated):
 
     logger.info(f"🔘 Callback: {callback_data}")
 
-    # Основные команды
     if callback_data == "arrival":
         await cmd_arrival(event)
     elif callback_data == "spa":
@@ -421,10 +381,7 @@ async def handle_callback(event: MessageCreated):
         await cmd_sales(event)
     elif callback_data == "help":
         await cmd_help(event)
-    
-    # Календарь для sales
     elif callback_data == "sales_calendar":
-        # Показать календарь на текущий месяц
         today = date.today()
         attachment = create_calendar_keyboard(today.year, today.month)
         await event.message.answer(
@@ -432,12 +389,9 @@ async def handle_callback(event: MessageCreated):
             parse_mode=ParseMode.MARKDOWN,
             attachments=[attachment]
         )
-
-    # Навигация по месяцам
     elif callback_data.startswith("sales_cal_prev_"):
         _, _, year, month = callback_data.split("_")
         year, month = int(year), int(month)
-        # Предыдущий месяц
         month -= 1
         if month < 1:
             month = 12
@@ -448,11 +402,9 @@ async def handle_callback(event: MessageCreated):
             parse_mode=ParseMode.MARKDOWN,
             attachments=[attachment]
         )
-
     elif callback_data.startswith("sales_cal_next_"):
         _, _, year, month = callback_data.split("_")
         year, month = int(year), int(month)
-        # Следующий месяц
         month += 1
         if month > 12:
             month = 1
@@ -463,39 +415,27 @@ async def handle_callback(event: MessageCreated):
             parse_mode=ParseMode.MARKDOWN,
             attachments=[attachment]
         )
-    
-    # Выбор дня
     elif callback_data.startswith("sales_day_"):
         _, _, year, month, day = callback_data.split("_")
         year, month, day = int(year), int(month), int(day)
         target_date = date(year, month, day)
         await show_sales_for_date(event, target_date)
-    
-    # Отмена
     elif callback_data == "sales_cancel":
         await event.message.answer("❌ Выбор даты отменен.")
-    
-    # noop - ничего не делать
     elif callback_data == "noop":
         pass
-    
     else:
         await event.message.answer(f"⚠️ Неизвестное действие: {callback_data}")
 
 
-# =============================================================================
-# Обработка обычных сообщений
-# =============================================================================
 @router.message_created(F.message.body.text)
 async def handle_text_message(event: MessageCreated):
     """Обработка текстовых сообщений."""
     text = event.message.body.text.strip()
     
-    # Игнорируем команды (они обрабатываются выше)
     if text.startswith('/'):
         return
     
-    # Эхо-ответ или можно добавить ИИ
     await event.message.answer(
         f"🤖 Получено сообщение: _{text}_\n\n"
         f"Используйте /help для списка команд.",

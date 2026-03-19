@@ -55,14 +55,7 @@ async def start_max_polling():
         return
 
     try:
-        # Удаляем webhook если есть (для polling режима)
-        logger.info("🔕 Удаление webhook для polling режима...")
-        try:
-            await max_bot.unsubscribe_webhook(url="")
-        except Exception as e:
-            logger.warning(f"⚠️ Не удалось удалить webhook: {e}")
-
-        # Запускаем polling
+        # Запускаем polling (webhook удалится автоматически при старте polling)
         logger.info("🚀 Запуск MAX polling...")
         await max_dp.start_polling(max_bot)
 
