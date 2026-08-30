@@ -21,13 +21,6 @@
 | `test_dates_api.py` | Проверка API за разные даты |
 | `test_other_months.py` | Тест за январь и март 2026 |
 
-## MAX Messenger API
-
-| Файл | Описание |
-|------|----------|
-| `test_max_api.py` | Тестирование MAX API (бот, подписки) |
-| `test_max_arrival.py` | Тест команды /arrival в MAX |
-
 ## Другие
 
 | Файл | Описание |

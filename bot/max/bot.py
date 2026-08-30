@@ -54,13 +54,12 @@ async def start_max_polling():
         logger.warning("⚠️ MAX бот не инициализирован. Пропуск запуска polling.")
         return
 
-    try:
-        # Запускаем polling (webhook удалится автоматически при старте polling)
-        logger.info("🚀 Запуск MAX polling...")
-        await max_dp.start_polling(max_bot)
-
-    except Exception as e:
-        logger.error(f"❌ Ошибка запуска MAX polling: {e}", exc_info=True)
+    # Запускаем polling (webhook удалится автоматически при старте polling).
+    # Исключение намеренно не гасится здесь: его обрабатывает retry/backoff
+    # в run_max_bot() (main.py). Если проглотить его тут, при невалидном
+    # токене/сетевой ошибке получится бесконечный цикл без задержки.
+    logger.info("🚀 Запуск MAX polling...")
+    await max_dp.start_polling(max_bot)
 
 
 async def stop_max_bot():

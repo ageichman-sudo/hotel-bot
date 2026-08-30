@@ -2,15 +2,14 @@ hotel-bot/
 ├── .env                          # 🔐 Переменные окружения (токены, логины, ID)
 ├── .gitignore                    # 📦 Игнорируемые файлы для Git
 ├── requirements.txt              # 🧩 Зависимости Python
-├── main.py                       # 🚀 Точка входа: запуск бота, подключение роутеров
+├── main.py                       # 🚀 Точка входа: запуск Telegram- и MAX-бота, вечерний отчёт
 ├── README.md                     # 📖 Документация проекта
 ├── DEVELOPMENT.md                # 🛠 Руководство по локальной разработке
 ├── CODE_OF_CONDUCT.md            # 🤝 Кодекс поведения
 ├── logs/                         # 📝 Логи работы бота (создаются автоматически)
-│   ├── stdout.log
-│   └── stderr.log
-├── tasks.db                      # 🗃️ Локальная база данных задач (SQLite)
-├── faq.json                      # ❓ База знаний для ИИ (вопрос-ответ)
+│   ├── bot.log
+│   └── error.log
+├── tasks.db                      # 🗃️ Локальная база данных (задачи, сертификаты)
 ├── .github/                      # 🛡 Файлы конфигурации GitHub
 │   ├── workflows/                # 🔄 Автоматические действия GitHub Actions
 │   │   └── python-app.yml        # 🐍 Конфигурация CI для Python приложения
@@ -28,21 +27,26 @@ hotel-bot/
 │   ├── handlers/                 # 🎮 Обработчики команд Telegram
 │   │   ├── __init__.py
 │   │   ├── base.py               # 🏠 Главное меню, /start
-│   │   ├── bookings.py           # 📅 /arrival, /room, /spa
-│   │   ├── finance.py            # 💰 /dopy — доходы по статье 9534
+│   │   ├── bookings.py           # 📅 /arrival, /spa
+│   │   ├── finance.py            # 💰 /sales, /cash, /summary — сводка за день
 │   │   ├── tasks.py              # ✅ /task, /done, /tasks — система задач
-│   │   ├── cleaning_report.py    # 🧼 /cleaning_report — отчеты об уборке
-│   │   ├── voice.py              # 🎙 Обработка голосовых сообщений
-│   │   └── ai.py                 # 🤖 /ask — ИИ-ассистент (Ollama + RAG)
+│   │   └── cleaning_report.py    # 🧼 /cleaning_report — отчеты об уборке
 │   ├── api/                      # 🔌 Интеграция с внешними API
 │   │   ├── __init__.py
-│   │   ├── litepms.py            # 🏨 Работа с Lite PMS API
-│   │   └── ollama.py             # 🧠 Работа с локальным ИИ (Ollama)
+│   │   └── litepms.py            # 🏨 Работа с Lite PMS API
+│   ├── max/                      # 💬 MAX Messenger (библиотека maxapi)
+│   │   ├── __init__.py
+│   │   ├── bot.py                # Инициализация и polling MAX-бота
+│   │   └── handlers.py           # Обработчики команд MAX
+│   ├── gift/                     # 🎁 Подарочные сертификаты
+│   │   ├── certificate_generator.py
+│   │   ├── db.py                 # SQLite-хранилище сертификатов
+│   │   └── handlers.py           # Команды создания/проверки сертификата
 │   └── utils/                    # 🛠 Вспомогательные функции
 │       ├── __init__.py
-│       ├── db.py                 # 🗄 Работа с SQLite (задачи, пользователи)
+│       ├── db.py                 # 🗄 Работа с SQLite (задачи)
 │       ├── permissions.py        # 🔐 Система ролей и прав доступа
-│       └── voice.py              # 🎤 Распознавание речи (Whisper + ffmpeg)
+│       └── scheduler.py          # 🕒 Вечерний автоматический отчёт
 
 ## GitHub Integration Features
 

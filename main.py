@@ -26,9 +26,7 @@ from bot.handlers.base import router as base_router
 from bot.handlers.bookings import router as bookings_router
 from bot.handlers.finance import router as finance_router
 from bot.handlers.tasks import router as tasks_router
-from bot.handlers.voice import router as voice_router
 from bot.handlers.cleaning_report import router as cleaning_report_router
-from bot.handlers.passport import router as passport_router
 
 # Импорт роутера подарочных сертификатов
 from bot.gift.handlers import router as gift_router
@@ -37,17 +35,8 @@ from bot.gift.db import init_gift_db
 # Импорт и инициализация кэша
 from bot.cache import initialize_cache, periodic_cache_refresh
 
-# Управление ИИ
-from bot.config import USE_LOCAL_AI
-AI_ROUTER_AVAILABLE = False
-if USE_LOCAL_AI:
-    try:
-        from bot.handlers.ai import router as ai_router
-        AI_ROUTER_AVAILABLE = True
-    except Exception as e:
-        logging.error(f"❌ Ошибка импорта ai_router: {e}")
-else:
-    logging.info("ℹ️ ИИ отключен через .env (USE_LOCAL_AI=false)")
+# Вечерний отчёт по отелю
+from bot.utils.scheduler import daily_report_loop
 
 # MAX Messenger API (MaxAPI library)
 MAX_AVAILABLE = False
@@ -59,6 +48,7 @@ if MAX_API_TOKEN:
         from bot.max.handlers import router as max_router
         max_bot, max_dp = init_max_bot()
         if max_bot:
+            max_dp.include_routers(max_router)
             MAX_AVAILABLE = True
             logging.info("✅ MAX Messenger (MaxAPI) инициализирован")
     except Exception as e:
@@ -130,8 +120,13 @@ class FlushHandler(logging.Handler):
     
     def flush(self):
         for handler in logging.getLogger().handlers:
+            if handler is self:
+                continue
             if hasattr(handler, 'flush'):
-                handler.flush()
+                try:
+                    handler.flush()
+                except Exception:
+                    pass
 
 flush_handler = FlushHandler()
 logging.getLogger().addHandler(flush_handler)
@@ -148,62 +143,41 @@ async def periodic_log_flush():
                 except:
                     pass
 
-async def run_telegram_bot():
+async def run_telegram_bot(tg_bot: Bot, tg_dp: Dispatcher):
     """Запуск Telegram бота с независимой обработкой ошибок."""
     restart_count = 0
-    
-    # Подключаем роутеры один раз до цикла
-    tg_bot = None
-    tg_dp = None
-    
+
+    log_to_file('[Telegram] Инициализация...', 'INFO')
+    logger.info("🤖 [Telegram] Инициализация...")
+
+    # Инициализация кэша
+    try:
+        await initialize_cache()
+        logger.info("✅ [Telegram] Кэш инициализирован.")
+    except Exception as e:
+        logger.error(f"❌ [Telegram] Ошибка кэша: {e}")
+
+    # Запуск обновления кэша
+    asyncio.create_task(periodic_cache_refresh(3600))
+
+    # Подключение роутеров (только один раз!)
+    tg_dp.include_router(base_router)
+    tg_dp.include_router(bookings_router)
+    tg_dp.include_router(finance_router)
+    tg_dp.include_router(tasks_router)
+    tg_dp.include_router(cleaning_report_router)
+    tg_dp.include_router(gift_router)
+
+    init_gift_db()
+
+    logger.info("✅ [Telegram] Роутеры подключены.")
+
     while True:
         try:
-            if not BOT_TOKEN:
-                log_to_file('TELEGRAM_BOT_TOKEN не задан', 'ERROR')
-                logger.error("❌ TELEGRAM_BOT_TOKEN не задан. Telegram бот не запущен.")
-                return
-            
-            log_to_file('[Telegram] Инициализация...', 'INFO')
-            logger.info("🤖 [Telegram] Инициализация...")
-            
-            # Создаём бота и диспетчер только при первой инициализации
-            if tg_bot is None:
-                tg_bot = Bot(token=BOT_TOKEN)
-                tg_dp = Dispatcher(storage=MemoryStorage())
-                
-                # Инициализация кэша
-                try:
-                    await initialize_cache()
-                    logger.info("✅ [Telegram] Кэш инициализирован.")
-                except Exception as e:
-                    logger.error(f"❌ [Telegram] Ошибка кэша: {e}")
-                
-                # Запуск обновления кэша
-                cache_refresh_task = asyncio.create_task(periodic_cache_refresh(3600))
-                
-                # Подключение роутеров (только один раз!)
-                tg_dp.include_router(base_router)
-                tg_dp.include_router(bookings_router)
-                tg_dp.include_router(finance_router)
-                tg_dp.include_router(tasks_router)
-                tg_dp.include_router(voice_router)
-                tg_dp.include_router(cleaning_report_router)
-                tg_dp.include_router(passport_router)
-                tg_dp.include_router(gift_router)
-                
-                init_gift_db()
-                
-                if AI_ROUTER_AVAILABLE:
-                    tg_dp.include_router(ai_router)
-                
-                logger.info("✅ [Telegram] Роутеры подключены.")
-            
-            restart_count = 0  # Сброс счётчика ошибок
-            
             # Запуск polling
             logger.info("🚀 [Telegram] Запуск polling...")
             await tg_dp.start_polling(tg_bot)
-            
+
         except asyncio.CancelledError:
             logger.info("🛑 [Telegram] Остановка по запросу...")
             break
@@ -233,8 +207,7 @@ async def run_max_bot():
             
             log_to_file('[MAX] Запуск polling...', 'INFO')
             logger.info("🤖 [MAX] Инициализация...")
-            restart_count = 0
-            
+
             logger.info("🚀 [MAX] Запуск polling...")
             await start_max_polling()
             
@@ -270,7 +243,10 @@ async def main():
     tasks.append(asyncio.create_task(periodic_log_flush(), name="LogFlush"))
 
     if BOT_TOKEN:
-        tasks.append(asyncio.create_task(run_telegram_bot(), name="Telegram"))
+        tg_bot = Bot(token=BOT_TOKEN)
+        tg_dp = Dispatcher(storage=MemoryStorage())
+        tasks.append(asyncio.create_task(run_telegram_bot(tg_bot, tg_dp), name="Telegram"))
+        tasks.append(asyncio.create_task(daily_report_loop(tg_bot), name="DailyReport"))
 
     if MAX_AVAILABLE and MAX_USE_POLLING:
         tasks.append(asyncio.create_task(run_max_bot(), name="MAX"))
