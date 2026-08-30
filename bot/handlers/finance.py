@@ -6,13 +6,15 @@ from aiogram.fsm.context import FSMContext
 import calendar
 
 from bot.api.litepms import (
-    get_cashbox_transactions, 
+    get_cashbox_transactions,
     add_cashbox_transaction,
     search_checkins,
     fetch_rooms_by_categories,
     is_active_status
 )
 from bot.utils.permissions import can_access_command
+from bot.utils.db import get_active_tasks
+from bot.gift.handlers import get_certificates_count_by_date
 from bot.config import DOPY_INCOME_ID, SPA_ROOM_ID
 
 router = Router()
@@ -228,63 +230,75 @@ async def cmd_cashall(message: Message):
         await message.answer(full_text, parse_mode="Markdown")
 
 
-@router.message(Command("summary"))
-async def cmd_summary(message: Message):
-    """Сводка за сегодня: загрузка (Барны + Новые дома) + Касса + СПА."""
-    import logging
-    logger = logging.getLogger(__name__)
+async def build_summary_text(target_date: date) -> str:
+    """
+    Строит текст сводки за указанную дату: загрузка (Барны + Новые дома),
+    заезды/выезды, СПА, касса, сертификаты и открытые задачи.
+    Используется и командой /summary, и вечерним автоматическим отчётом.
+    """
+    target_str = target_date.strftime("%d.%m.%Y")
+    target_russian = target_date.strftime("%d-%m-%Y")
+    target_iso = target_date.isoformat()
 
-    logger.info(f"📊 /summary: запрос от пользователя {message.from_user.id}")
-
-    today = date.today()
-    today_str = today.strftime("%d.%m.%Y")
-    today_russian = today.strftime("%d-%m-%Y")
-    today_iso = today.isoformat()
-
-    lines = [f"📊 **Сводка за сегодня, {today_str}**\n"]
+    lines = [f"📊 **Сводка за {target_str}**\n"]
 
     # =============================================================================
     # 1. ЗАГРУЗКА (Барны + Новые дома)
     # =============================================================================
     lines.append("**🏠 ЗАГРУЗКА**")
-    
+
     # Категории для загрузки
     occupancy_categories = ["Барны", "Новые дома"]
     rooms = await fetch_rooms_by_categories(occupancy_categories)
     total_rooms = len(rooms)
-    
-    # Ищем заезды и проживания на сегодня
-    checkins = await search_checkins(today_iso, today_iso)
-    
+
+    # Ищем заезды и проживания на указанную дату
+    checkins = await search_checkins(target_iso, target_iso)
+
     # Считаем занятые номера
     occupied_rooms = set()
     for b in checkins:
         if is_active_status(b.get("status_id")):
             room_id = str(b.get("room_id", ""))
-            # Проверяем дату выезда - гость проживает сегодня
+            # Проверяем дату выезда - гость проживает в этот день
             date_out = b.get("date_out", "")[:10]
-            if date_out >= today_iso and room_id in rooms:
+            if date_out >= target_iso and room_id in rooms:
                 occupied_rooms.add(room_id)
-    
+
     occupancy_percent = round(len(occupied_rooms) / total_rooms * 100) if total_rooms > 0 else 0
-    
+
     lines.append(f"  Барны + Новые дома: {len(occupied_rooms)}/{total_rooms} ({occupancy_percent}%)")
     lines.append("")
 
     # =============================================================================
-    # 2. СПА (сессии/брони)
+    # 2. ЗАЕЗДЫ / ВЫЕЗДЫ
+    # =============================================================================
+    lines.append("**🚪 ЗАЕЗДЫ / ВЫЕЗДЫ**")
+
+    arrivals_today = [
+        b for b in checkins
+        if is_active_status(b.get("status_id")) and b.get("date_in", "")[:10] == target_iso
+    ]
+    departures = await search_checkins(target_iso, target_iso, search_type="checkout")
+    departures_today = [b for b in departures if b.get("date_out", "")[:10] == target_iso]
+
+    lines.append(f"  Заехало: {len(arrivals_today)}")
+    lines.append(f"  Выехало: {len(departures_today)}")
+    lines.append("")
+
+    # =============================================================================
+    # 3. СПА (сессии/брони)
     # =============================================================================
     lines.append("**💆‍♀️ СПА**")
-    
-    spa_bookings = await search_checkins(today_iso, today_iso)
+
     spa_sessions = [
-        b for b in spa_bookings
+        b for b in checkins
         if str(b.get("room_id")) == str(SPA_ROOM_ID)
         and b.get("status_id") in ("1", "2", "6", "8")
     ]
-    
+
     lines.append(f"  Сессий (броней): {len(spa_sessions)}")
-    
+
     if spa_sessions:
         # Показываем первые 5 с временем
         spa_lines = []
@@ -294,59 +308,87 @@ async def cmd_summary(message: Message):
             guest = b.get("client_name", "Гость")
             spa_lines.append(f"    🕒 {time_in}-{time_out} | {guest}")
         lines.append("\n".join(spa_lines))
-        
+
         if len(spa_sessions) > 5:
             lines.append(f"    ... и еще {len(spa_sessions) - 5}")
-    
+
     lines.append("")
 
     # =============================================================================
-    # 3. КАССА (за сегодня)
+    # 4. КАССА
     # =============================================================================
     lines.append("**💰 КАССА**")
-    
-    transactions = await get_cashbox_transactions(today_russian, today_russian)
-    
+
+    transactions = await get_cashbox_transactions(target_russian, target_russian)
+
     # Фильтруем транзакции по дате (API багует)
-    today_transactions = []
+    day_transactions = []
     total_income = 0.0
     total_expense = 0.0
-    
+
     for tx in transactions:
         tx_date = tx.get("date", "")[:10]
-        if tx_date != today_iso:
+        if tx_date != target_iso:
             continue
-        
-        today_transactions.append(tx)
+
+        day_transactions.append(tx)
         price = float(tx.get("price", 0))
         if price > 0:
             total_income += price
         else:
             total_expense += abs(price)
-    
-    lines.append(f"  Операций: {len(today_transactions)}")
+
+    lines.append(f"  Операций: {len(day_transactions)}")
     lines.append(f"  Доход: {int(total_income):,} ₽".replace(",", " "))
     lines.append(f"  Расход: {int(total_expense):,} ₽".replace(",", " "))
     lines.append(f"  Оборот: {int(total_income - total_expense):,} ₽".replace(",", " "))
-    
+
     # Последние 5 операций
-    if today_transactions:
+    if day_transactions:
         lines.append("\n  Последние операции:")
-        for tx in today_transactions[:5]:
+        for tx in day_transactions[:5]:
             time_val = tx.get("date", "")[11:16]
             price = float(tx.get("price", 0))
             price_fmt = f"{int(price):,} ₽".replace(",", " ")
             sign = "+" if price > 0 else "-"
             comment = tx.get("comment", "")[:25]
             lines.append(f"    🕒 {time_val} {sign}{price_fmt} | {comment}")
-    
+
+    lines.append("")
+
+    # =============================================================================
+    # 5. СЕРТИФИКАТЫ
+    # =============================================================================
+    lines.append("**🎁 СЕРТИФИКАТЫ**")
+    cert_count, cert_total = get_certificates_count_by_date(target_date)
+    cert_total_fmt = f"{int(cert_total):,} ₽".replace(",", " ")
+    lines.append(f"  Продано: {cert_count} на сумму {cert_total_fmt}")
+    lines.append("")
+
+    # =============================================================================
+    # 6. ЗАДАЧИ (текущий снимок открытых задач)
+    # =============================================================================
+    lines.append("**📋 ЗАДАЧИ**")
+    open_tasks = get_active_tasks(limit=100)
+    lines.append(f"  Открыто: {len(open_tasks)}")
+
     lines.append("")
     lines.append("---")
     lines.append("_Данные из LitePMS API_")
 
-    # Отправляем отчет
-    full_text = "\n".join(lines)
-    await message.answer(full_text, parse_mode="Markdown")
+    return "\n".join(lines)
+
+
+@router.message(Command("summary"))
+async def cmd_summary(message: Message):
+    """Сводка за сегодня: загрузка, заезды/выезды, СПА, касса, сертификаты, задачи."""
+    import logging
+    logger = logging.getLogger(__name__)
+
+    logger.info(f"📊 /summary: запрос от пользователя {message.from_user.id}")
+
+    text = await build_summary_text(date.today())
+    await message.answer(text, parse_mode="Markdown")
 
 
 # Обработка callback от календаря

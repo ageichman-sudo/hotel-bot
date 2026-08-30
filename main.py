@@ -37,6 +37,9 @@ from bot.gift.db import init_gift_db
 # Импорт и инициализация кэша
 from bot.cache import initialize_cache, periodic_cache_refresh
 
+# Вечерний отчёт по отелю
+from bot.utils.scheduler import daily_report_loop
+
 # Управление ИИ
 from bot.config import USE_LOCAL_AI
 AI_ROUTER_AVAILABLE = False
@@ -148,62 +151,48 @@ async def periodic_log_flush():
                 except:
                     pass
 
-async def run_telegram_bot():
+async def run_telegram_bot(tg_bot: Bot, tg_dp: Dispatcher):
     """Запуск Telegram бота с независимой обработкой ошибок."""
     restart_count = 0
-    
-    # Подключаем роутеры один раз до цикла
-    tg_bot = None
-    tg_dp = None
-    
+
+    log_to_file('[Telegram] Инициализация...', 'INFO')
+    logger.info("🤖 [Telegram] Инициализация...")
+
+    # Инициализация кэша
+    try:
+        await initialize_cache()
+        logger.info("✅ [Telegram] Кэш инициализирован.")
+    except Exception as e:
+        logger.error(f"❌ [Telegram] Ошибка кэша: {e}")
+
+    # Запуск обновления кэша
+    asyncio.create_task(periodic_cache_refresh(3600))
+
+    # Подключение роутеров (только один раз!)
+    tg_dp.include_router(base_router)
+    tg_dp.include_router(bookings_router)
+    tg_dp.include_router(finance_router)
+    tg_dp.include_router(tasks_router)
+    tg_dp.include_router(voice_router)
+    tg_dp.include_router(cleaning_report_router)
+    tg_dp.include_router(passport_router)
+    tg_dp.include_router(gift_router)
+
+    init_gift_db()
+
+    if AI_ROUTER_AVAILABLE:
+        tg_dp.include_router(ai_router)
+
+    logger.info("✅ [Telegram] Роутеры подключены.")
+
     while True:
         try:
-            if not BOT_TOKEN:
-                log_to_file('TELEGRAM_BOT_TOKEN не задан', 'ERROR')
-                logger.error("❌ TELEGRAM_BOT_TOKEN не задан. Telegram бот не запущен.")
-                return
-            
-            log_to_file('[Telegram] Инициализация...', 'INFO')
-            logger.info("🤖 [Telegram] Инициализация...")
-            
-            # Создаём бота и диспетчер только при первой инициализации
-            if tg_bot is None:
-                tg_bot = Bot(token=BOT_TOKEN)
-                tg_dp = Dispatcher(storage=MemoryStorage())
-                
-                # Инициализация кэша
-                try:
-                    await initialize_cache()
-                    logger.info("✅ [Telegram] Кэш инициализирован.")
-                except Exception as e:
-                    logger.error(f"❌ [Telegram] Ошибка кэша: {e}")
-                
-                # Запуск обновления кэша
-                cache_refresh_task = asyncio.create_task(periodic_cache_refresh(3600))
-                
-                # Подключение роутеров (только один раз!)
-                tg_dp.include_router(base_router)
-                tg_dp.include_router(bookings_router)
-                tg_dp.include_router(finance_router)
-                tg_dp.include_router(tasks_router)
-                tg_dp.include_router(voice_router)
-                tg_dp.include_router(cleaning_report_router)
-                tg_dp.include_router(passport_router)
-                tg_dp.include_router(gift_router)
-                
-                init_gift_db()
-                
-                if AI_ROUTER_AVAILABLE:
-                    tg_dp.include_router(ai_router)
-                
-                logger.info("✅ [Telegram] Роутеры подключены.")
-            
             restart_count = 0  # Сброс счётчика ошибок
-            
+
             # Запуск polling
             logger.info("🚀 [Telegram] Запуск polling...")
             await tg_dp.start_polling(tg_bot)
-            
+
         except asyncio.CancelledError:
             logger.info("🛑 [Telegram] Остановка по запросу...")
             break
@@ -270,7 +259,10 @@ async def main():
     tasks.append(asyncio.create_task(periodic_log_flush(), name="LogFlush"))
 
     if BOT_TOKEN:
-        tasks.append(asyncio.create_task(run_telegram_bot(), name="Telegram"))
+        tg_bot = Bot(token=BOT_TOKEN)
+        tg_dp = Dispatcher(storage=MemoryStorage())
+        tasks.append(asyncio.create_task(run_telegram_bot(tg_bot, tg_dp), name="Telegram"))
+        tasks.append(asyncio.create_task(daily_report_loop(tg_bot), name="DailyReport"))
 
     if MAX_AVAILABLE and MAX_USE_POLLING:
         tasks.append(asyncio.create_task(run_max_bot(), name="MAX"))

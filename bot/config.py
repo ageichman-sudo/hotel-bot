@@ -70,6 +70,15 @@ FAQ_PATH = Path("faq.json")
 # ID способа оплаты по умолчанию (наличные)
 DEFAULT_PAY_TYPE_ID = int(os.getenv("DEFAULT_PAY_TYPE_ID", "10874"))
 
+# --- Вечерний отчёт ---
+DAILY_REPORT_TIME = os.getenv("DAILY_REPORT_TIME", "21:00")
+DAILY_REPORT_CHAT_ID_RAW = os.getenv("DAILY_REPORT_CHAT_ID") or ADMIN_CHAT_ID
+try:
+    DAILY_REPORT_CHAT_ID = int(DAILY_REPORT_CHAT_ID_RAW) if DAILY_REPORT_CHAT_ID_RAW else None
+except (ValueError, TypeError):
+    logger.error(f"❌ Неверный формат DAILY_REPORT_CHAT_ID/ADMIN_CHAT_ID: {DAILY_REPORT_CHAT_ID_RAW}")
+    DAILY_REPORT_CHAT_ID = None
+
 # --- MAX Messenger API ---
 MAX_API_TOKEN = os.getenv("MAX_API_TOKEN")
 MAX_API_URL = os.getenv("MAX_API_URL", "https://platform-api.max.ru")

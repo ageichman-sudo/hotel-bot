@@ -46,6 +46,10 @@ ADMIN_CHAT_ID=your_admin_chat_id
 CLEANING_REPORTS_CHANNEL_ID=your_cleaning_reports_channel_id
 CLEANING_ZONES=Zone1:123;Zone2:456
 ARRIVAL_CATEGORIES=Category1,Category2
+
+# Вечерний отчёт (загрузка, заезды/выезды, касса, сертификаты, задачи)
+DAILY_REPORT_TIME=21:00
+DAILY_REPORT_CHAT_ID=your_report_chat_id  # по умолчанию ADMIN_CHAT_ID
 ```
 
 ## Running the Bot

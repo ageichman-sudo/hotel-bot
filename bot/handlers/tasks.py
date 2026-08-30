@@ -19,11 +19,11 @@ async def cmd_task(message: types.Message):
     desc = args[1].strip()
     task_id = create_task(desc, str(message.from_user.id))
     await message.answer(f"✅ Задача #{task_id} создана.\nЗавершить: `/done {task_id}`")
-    
+
     # --- ИСПРАВЛЕНИЕ: await внутри async def ---
     # Возвращаем к админ-меню
-    from .base import cmd_admin_menu
-    await cmd_admin_menu(message)
+    from .base import cmd_show_admin_menu
+    await cmd_show_admin_menu(message)
     # ------------------------------------------
 
 
@@ -46,8 +46,8 @@ async def cmd_done(message: types.Message):
     if not room_id:
         await message.answer(f"❌ Задача #{task_id} не найдена.")
         # Возвращаем к админ-меню и выходим
-        from .base import cmd_admin_menu
-        await cmd_admin_menu(message)
+        from .base import cmd_show_admin_menu
+        await cmd_show_admin_menu(message)
         return
 
     updated = complete_task(task_id)
@@ -59,11 +59,11 @@ async def cmd_done(message: types.Message):
             await message.answer(f"⚠️ Статус уборки не обновлён: {e}")
 
     await message.answer(f"✅ Задача #{task_id} завершена.")
-    
+
     # --- ИСПРАВЛЕНИЕ: await внутри async def ---
     # Возвращаем к админ-меню
-    from .base import cmd_admin_menu
-    await cmd_admin_menu(message)
+    from .base import cmd_show_admin_menu
+    await cmd_show_admin_menu(message)
     # ------------------------------------------
 
 
@@ -75,8 +75,8 @@ async def cmd_tasks(message: types.Message):
     if not rows:
         await message.answer("📭 Нет активных задач.")
         # Возвращаем к админ-меню и выходим
-        from .base import cmd_admin_menu
-        await cmd_admin_menu(message)
+        from .base import cmd_show_admin_menu
+        await cmd_show_admin_menu(message)
         return
 
     lines = ["📋 Активные задачи:\n"]

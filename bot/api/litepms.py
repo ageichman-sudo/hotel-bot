@@ -87,16 +87,16 @@ async def fetch_categories() -> Dict[str, str]:
     return {}
 
 # --- Bookings ---
-async def search_checkins(from_date: str, to_date: str) -> List[dict]:
-    """Ищет заезды в указанный период."""
+async def search_checkins(from_date: str, to_date: str, search_type: str = "checkin") -> List[dict]:
+    """Ищет бронирования за период. search_type: checkin/checkout/booking/stay."""
     data = await _request("searchBooking", {
         "from_date": from_date,
         "to_date": to_date,
-        "type": "checkin"
+        "type": search_type
     }, use_post=True)
     if data.get("status") == "success":
         return data.get("data", [])
-    logger.error(f"Ошибка search_checkins: {data}")
+    logger.error(f"Ошибка search_checkins ({search_type}): {data}")
     return []
 
 # --- Terms and Categories ---

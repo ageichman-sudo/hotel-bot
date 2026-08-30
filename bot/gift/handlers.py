@@ -138,8 +138,23 @@ def get_certificates_list(status: str = None, limit: int = 20) -> list:
     
     rows = cursor.fetchall()
     conn.close()
-    
+
     return [dict(row) for row in rows]
+
+
+def get_certificates_count_by_date(target_date: date) -> tuple:
+    """Возвращает (количество, сумма) сертификатов, выданных в указанную дату."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM gift_certificates WHERE issue_date = ?",
+        (target_date.isoformat(),)
+    )
+    count, total = cursor.fetchone()
+    conn.close()
+
+    return count, total
 
 
 # =============================================================================
