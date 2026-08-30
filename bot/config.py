@@ -20,11 +20,6 @@ if not BOT_TOKEN:
     logger.warning("⚠️ TELEGRAM_BOT_TOKEN не задан в .env (требуется для реального запуска)")
     BOT_TOKEN = None
 
-#настройки ИИ
-USE_LOCAL_AI = os.getenv("USE_LOCAL_AI", "false").lower() == "true"
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen:1.8b")
-OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
-
 ADMIN_CHAT_ID = os.getenv("ADMIN_CHAT_ID")
 CLEANING_REPORTS_CHANNEL_ID_RAW = os.getenv("CLEANING_REPORTS_CHANNEL_ID")
 try:
@@ -65,7 +60,6 @@ SPA_ROOM_ID = "49518"
 DOPY_INCOME_ID = "9534"
 CERTIFICATES_INCOME_ID = os.getenv("CERTIFICATES_INCOME_ID", "9534")  # Статья дохода "Сертификаты"
 CERTIFICATES_PAY_TYPE_ID = int(os.getenv("CERTIFICATES_PAY_TYPE_ID", "10874"))  # Способ оплаты "Перевод на карту"
-FAQ_PATH = Path("faq.json")
 
 # ID способа оплаты по умолчанию (наличные)
 DEFAULT_PAY_TYPE_ID = int(os.getenv("DEFAULT_PAY_TYPE_ID", "10874"))
@@ -81,9 +75,7 @@ except (ValueError, TypeError):
 
 # --- MAX Messenger API ---
 MAX_API_TOKEN = os.getenv("MAX_API_TOKEN")
-MAX_API_URL = os.getenv("MAX_API_URL", "https://platform-api.max.ru")
 MAX_USE_POLLING = os.getenv("MAX_USE_POLLING", "true").lower() == "true"
-MAX_WEBHOOK_URL = os.getenv("MAX_WEBHOOK_URL")
 
 if MAX_API_TOKEN:
     logger.info("✅ MAX API токен найден")

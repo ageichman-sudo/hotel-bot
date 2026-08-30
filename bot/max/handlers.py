@@ -6,7 +6,7 @@
 import logging
 import calendar
 from datetime import date, timedelta
-from maxapi import Dispatcher, F
+from maxapi import Router, F
 from maxapi.filters.command import Command
 from maxapi.enums.parse_mode import ParseMode
 from maxapi.types import MessageCreated
@@ -21,6 +21,7 @@ from bot.api.litepms import (
     fetch_rooms_by_categories,
     get_cashbox_transactions
 )
+from bot.handlers.finance import build_summary_text
 
 logger = logging.getLogger(__name__)
 
@@ -101,7 +102,7 @@ async def show_sales_for_date(event: MessageCreated, target_date: date):
     await event.message.answer("\n".join(lines), parse_mode=ParseMode.MARKDOWN, attachments=[attachment])
     logger.info(f"📨 /sales: найдено {len(filtered)} продаж на сумму {total_fmt}")
 
-router = Dispatcher()
+router = Router()
 
 
 @router.message_created(Command('start'))
@@ -260,91 +261,9 @@ async def cmd_help(event: MessageCreated):
 
 @router.message_created(Command('summary'))
 async def cmd_summary(event: MessageCreated):
-    """Сводка за сегодня: загрузка + СПА + Касса."""
-    today = date.today()
-    today_str = today.strftime("%d.%m.%Y")
-    today_russian = today.strftime("%d-%m-%Y")
-    today_iso = today.isoformat()
-
-    lines = [f"📊 **Сводка за сегодня, {today_str}**\n"]
-
-    lines.append("**🏠 ЗАГРУЗКА**")
-    occupancy_categories = ["Барны", "Новые дома"]
-    rooms = await fetch_rooms_by_categories(occupancy_categories)
-    total_rooms = len(rooms)
-    
-    checkins = await search_checkins(today_iso, today_iso)
-    occupied_rooms = set()
-    for b in checkins:
-        if is_active_status(b.get("status_id")):
-            room_id = str(b.get("room_id", ""))
-            date_out = b.get("date_out", "")[:10]
-            if date_out >= today_iso and room_id in rooms:
-                occupied_rooms.add(room_id)
-    
-    occupancy_percent = round(len(occupied_rooms) / total_rooms * 100) if total_rooms > 0 else 0
-    lines.append(f"  Барны + Новые дома: {len(occupied_rooms)}/{total_rooms} ({occupancy_percent}%)")
-    lines.append("")
-
-    lines.append("**💆‍♀️ СПА**")
-    spa_bookings = await search_checkins(today_iso, today_iso)
-    spa_sessions = [
-        b for b in spa_bookings
-        if str(b.get("room_id")) == str(SPA_ROOM_ID)
-        and b.get("status_id") in ("1", "2", "6", "8")
-    ]
-    lines.append(f"  Сессий (броней): {len(spa_sessions)}")
-    
-    if spa_sessions:
-        spa_lines = []
-        for b in spa_sessions[:5]:
-            time_in = b.get("date_in", "")[11:16]
-            time_out = b.get("date_out", "")[11:16]
-            guest = b.get("client_name", "Гость")
-            spa_lines.append(f"    🕒 {time_in}-{time_out} | {guest}")
-        lines.append("\n".join(spa_lines))
-        if len(spa_sessions) > 5:
-            lines.append(f"    ... и еще {len(spa_sessions) - 5}")
-    lines.append("")
-
-    lines.append("**💰 КАССА**")
-    transactions = await get_cashbox_transactions(today_russian, today_russian)
-    
-    today_transactions = []
-    total_income = 0.0
-    total_expense = 0.0
-    
-    for tx in transactions:
-        tx_date = tx.get("date", "")[:10]
-        if tx_date != today_iso:
-            continue
-        today_transactions.append(tx)
-        price = float(tx.get("price", 0))
-        if price > 0:
-            total_income += price
-        else:
-            total_expense += abs(price)
-    
-    lines.append(f"  Операций: {len(today_transactions)}")
-    lines.append(f"  Доход: {int(total_income):,} ₽".replace(",", " "))
-    lines.append(f"  Расход: {int(total_expense):,} ₽".replace(",", " "))
-    lines.append(f"  Оборот: {int(total_income - total_expense):,} ₽".replace(",", " "))
-    
-    if today_transactions:
-        lines.append("\n  Последние операции:")
-        for tx in today_transactions[:5]:
-            time_val = tx.get("date", "")[11:16]
-            price = float(tx.get("price", 0))
-            price_fmt = f"{int(price):,} ₽".replace(",", " ")
-            sign = "+" if price > 0 else "-"
-            comment = tx.get("comment", "")[:25]
-            lines.append(f"    🕒 {time_val} {sign}{price_fmt} | {comment}")
-    
-    lines.append("")
-    lines.append("---")
-    lines.append("_Данные из LitePMS API_")
-
-    await event.message.answer("\n".join(lines), parse_mode=ParseMode.MARKDOWN)
+    """Сводка за сегодня: загрузка, заезды/выезды, СПА, касса, сертификаты, задачи."""
+    text = await build_summary_text(date.today())
+    await event.message.answer(text, parse_mode=ParseMode.MARKDOWN)
     logger.info(f"📊 /summary: запрос от {event.message.sender_username or event.message.sender_id}")
 
 

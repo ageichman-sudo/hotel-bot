@@ -26,9 +26,7 @@ from bot.handlers.base import router as base_router
 from bot.handlers.bookings import router as bookings_router
 from bot.handlers.finance import router as finance_router
 from bot.handlers.tasks import router as tasks_router
-from bot.handlers.voice import router as voice_router
 from bot.handlers.cleaning_report import router as cleaning_report_router
-from bot.handlers.passport import router as passport_router
 
 # Импорт роутера подарочных сертификатов
 from bot.gift.handlers import router as gift_router
@@ -40,18 +38,6 @@ from bot.cache import initialize_cache, periodic_cache_refresh
 # Вечерний отчёт по отелю
 from bot.utils.scheduler import daily_report_loop
 
-# Управление ИИ
-from bot.config import USE_LOCAL_AI
-AI_ROUTER_AVAILABLE = False
-if USE_LOCAL_AI:
-    try:
-        from bot.handlers.ai import router as ai_router
-        AI_ROUTER_AVAILABLE = True
-    except Exception as e:
-        logging.error(f"❌ Ошибка импорта ai_router: {e}")
-else:
-    logging.info("ℹ️ ИИ отключен через .env (USE_LOCAL_AI=false)")
-
 # MAX Messenger API (MaxAPI library)
 MAX_AVAILABLE = False
 max_bot = None
@@ -62,6 +48,7 @@ if MAX_API_TOKEN:
         from bot.max.handlers import router as max_router
         max_bot, max_dp = init_max_bot()
         if max_bot:
+            max_dp.include_routers(max_router)
             MAX_AVAILABLE = True
             logging.info("✅ MAX Messenger (MaxAPI) инициализирован")
     except Exception as e:
@@ -133,8 +120,13 @@ class FlushHandler(logging.Handler):
     
     def flush(self):
         for handler in logging.getLogger().handlers:
+            if handler is self:
+                continue
             if hasattr(handler, 'flush'):
-                handler.flush()
+                try:
+                    handler.flush()
+                except Exception:
+                    pass
 
 flush_handler = FlushHandler()
 logging.getLogger().addHandler(flush_handler)
@@ -173,22 +165,15 @@ async def run_telegram_bot(tg_bot: Bot, tg_dp: Dispatcher):
     tg_dp.include_router(bookings_router)
     tg_dp.include_router(finance_router)
     tg_dp.include_router(tasks_router)
-    tg_dp.include_router(voice_router)
     tg_dp.include_router(cleaning_report_router)
-    tg_dp.include_router(passport_router)
     tg_dp.include_router(gift_router)
 
     init_gift_db()
-
-    if AI_ROUTER_AVAILABLE:
-        tg_dp.include_router(ai_router)
 
     logger.info("✅ [Telegram] Роутеры подключены.")
 
     while True:
         try:
-            restart_count = 0  # Сброс счётчика ошибок
-
             # Запуск polling
             logger.info("🚀 [Telegram] Запуск polling...")
             await tg_dp.start_polling(tg_bot)
@@ -222,8 +207,7 @@ async def run_max_bot():
             
             log_to_file('[MAX] Запуск polling...', 'INFO')
             logger.info("🤖 [MAX] Инициализация...")
-            restart_count = 0
-            
+
             logger.info("🚀 [MAX] Запуск polling...")
             await start_max_polling()
             

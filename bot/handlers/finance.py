@@ -14,7 +14,7 @@ from bot.api.litepms import (
 )
 from bot.utils.permissions import can_access_command
 from bot.utils.db import get_active_tasks
-from bot.gift.handlers import get_certificates_count_by_date
+from bot.gift.db import get_certificates_count_by_date
 from bot.config import DOPY_INCOME_ID, SPA_ROOM_ID
 
 router = Router()
